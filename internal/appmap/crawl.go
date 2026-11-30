@@ -156,8 +156,8 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 }
 
 func (c *Crawler) launched(ctx context.Context) (*look.Listing, *View, error) {
-	l, v, err := c.read(ctx)
 	until := time.Now().Add(15 * time.Second)
+	l, v, err := c.read(ctx)
 	if !c.Opt.Deadline.IsZero() && c.Opt.Deadline.Before(until) {
 		until = c.Opt.Deadline
 	}
