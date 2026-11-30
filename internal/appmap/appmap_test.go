@@ -656,3 +656,25 @@ func TestAViewAboveTheTopOfTheScreenIsNotTheTitle(t *testing.T) {
 		t.Fatalf("Title = %q, want Meal:\n%s", got, l.Text())
 	}
 }
+
+func TestTextInsideATappableCardIsStillNotTheTitle(t *testing.T) {
+	l := iosScreen(
+		&ui.Node{Depth: 1, Class: "Button", ID: "recipe_card", Clickable: true, Bounds: ui.Rect{T: 47, R: 390, B: 150}, Enabled: true},
+		&ui.Node{Depth: 2, Class: "StaticText", Text: "Pancakes", Bounds: ui.Rect{L: 16, T: 60, R: 200, B: 90}, Enabled: true},
+		&ui.Node{Depth: 2, Class: "StaticText", Text: "20 min", Bounds: ui.Rect{L: 16, T: 100, R: 200, B: 130}, Enabled: true},
+	)
+	if got := Title(l, nil); got == "Pancakes" || got == "20 min" {
+		t.Fatalf("Title = %q, the text of a tappable card:\n%s", got, l.Text())
+	}
+}
+
+func TestATitleScrolledPartlyAboveTheScreenStillNamesIt(t *testing.T) {
+	l := iosScreen(
+		&ui.Node{Depth: 1, Class: "StaticText", Text: "Lists", Bounds: ui.Rect{L: 16, T: -6, R: 200, B: 40}, Enabled: true},
+		&ui.Node{Depth: 1, Class: "StaticText", Text: "Groceries", Bounds: ui.Rect{L: 16, T: 120, R: 200, B: 150}, Enabled: true},
+		&ui.Node{Depth: 1, Class: "Button", Text: "All", ID: "filter_all", Clickable: true, Bounds: ui.Rect{L: 16, T: 161, R: 100, B: 200}, Enabled: true},
+	)
+	if got := Title(l, nil); got != "Lists" {
+		t.Fatalf("Title = %q, want Lists:\n%s", got, l.Text())
+	}
+}

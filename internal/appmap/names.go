@@ -25,6 +25,8 @@ func titleWorthy(label string) bool {
 	return letters >= 2
 }
 
+func onScreen(e *look.Element) bool { return e.Bounds[1]+e.Bounds[3] >= 0 }
+
 func notTitlePlaces(l *look.Listing) map[int]bool {
 	byRef := map[int]*look.Element{}
 	for _, e := range l.Elements {
@@ -38,7 +40,8 @@ func notTitlePlaces(l *look.Listing) map[int]bool {
 				if inElement || tabs {
 					skip[b.Ref] = true
 				}
-				walk(b.Children, inElement || byRef[b.Ref] == nil || byRef[b.Ref].Tappable, false)
+				e := byRef[b.Ref]
+				walk(b.Children, inElement || e == nil || e.Tappable, false)
 				continue
 			}
 			tappable := 0
@@ -57,7 +60,7 @@ func notTitlePlaces(l *look.Listing) map[int]bool {
 func Title(l *look.Listing, only map[int]bool) string {
 	skip := notTitlePlaces(l)
 	use := func(e *look.Element) bool {
-		return (only == nil || only[e.Ref]) && e.Covered == "" && e.Bounds[1] >= 0 && titleWorthy(e.Label)
+		return (only == nil || only[e.Ref]) && e.Covered == "" && onScreen(e) && titleWorthy(e.Label)
 	}
 	for _, e := range l.Elements {
 		if e.Kind == "Heading" && use(e) {
@@ -67,7 +70,7 @@ func Title(l *look.Listing, only map[int]bool) string {
 	var best *look.Element
 	first := l.Height
 	for _, e := range l.Elements {
-		if e.Covered == "" && e.Bounds[1] >= 0 && e.Bounds[1] < first {
+		if e.Covered == "" && onScreen(e) && e.Bounds[1] < first {
 			first = e.Bounds[1]
 		}
 	}
@@ -96,7 +99,7 @@ func Headings(l *look.Listing, only map[int]bool) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, e := range l.Elements {
-		if e.Kind != "Heading" || e.Covered != "" || !titleWorthy(e.Label) || (only != nil && !only[e.Ref]) || seen[e.Label] {
+		if e.Kind != "Heading" || e.Covered != "" || !onScreen(e) || !titleWorthy(e.Label) || (only != nil && !only[e.Ref]) || seen[e.Label] {
 			continue
 		}
 		seen[e.Label] = true
