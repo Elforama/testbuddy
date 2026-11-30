@@ -276,11 +276,15 @@ func (m *Map) Find(query string) []Hit {
 		if strings.EqualFold(s.ID, strings.TrimSpace(query)) {
 			return []Hit{{Screen: s, ID: s.ID, Name: s.Names.Display, Score: 1, Why: "id"}}
 		}
+	}
+	for _, s := range m.Screens {
 		for _, a := range s.Names.Aliases {
 			if sameName(query, a) {
 				return []Hit{{Screen: s, ID: s.ID, Name: s.Names.Display, Score: 1, Why: "alias " + quoted(a)}}
 			}
 		}
+	}
+	for _, s := range m.Screens {
 		best, why := 0.0, ""
 		for _, n := range s.Names.All() {
 			sc := nameScore(query, n)
@@ -355,7 +359,7 @@ func (m *Map) AddAliases(s *Screen, names []string) ([]string, error) {
 			if o == s {
 				continue
 			}
-			if strings.EqualFold(strings.TrimSpace(n), o.ID) {
+			if sameName(n, o.ID) {
 				return nil, fmt.Errorf("%q is the id of %s %q: an alias cannot be a screen id", n, o.ID, o.Names.Display)
 			}
 			for _, taken := range o.Names.All() {

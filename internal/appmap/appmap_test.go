@@ -659,7 +659,7 @@ func TestAViewAboveTheTopOfTheScreenIsNotTheTitle(t *testing.T) {
 
 func TestTextInsideATappableCardIsStillNotTheTitle(t *testing.T) {
 	l := iosScreen(
-		&ui.Node{Depth: 1, Class: "Button", ID: "recipe_card", Clickable: true, Bounds: ui.Rect{T: 47, R: 390, B: 150}, Enabled: true},
+		&ui.Node{Depth: 1, Class: "Button", Desc: "Recipe", ID: "recipe_card", Clickable: true, Bounds: ui.Rect{T: 47, R: 390, B: 150}, Enabled: true},
 		&ui.Node{Depth: 2, Class: "StaticText", Text: "Pancakes", Bounds: ui.Rect{L: 16, T: 60, R: 200, B: 90}, Enabled: true},
 		&ui.Node{Depth: 2, Class: "StaticText", Text: "20 min", Bounds: ui.Rect{L: 16, T: 100, R: 200, B: 130}, Enabled: true},
 	)
@@ -691,7 +691,11 @@ func TestAnAliasKeepsItsScreenWhenALaterScreenTakesTheName(t *testing.T) {
 	if got, err := m.Resolve("Checkout"); err != nil || got != settings {
 		t.Fatalf("Resolve(Checkout) = %v, %v; want the screen whose alias it is", got, err)
 	}
-	if _, err := m.AddAliases(help, []string{settings.ID}); err == nil {
+	if _, err := m.AddAliases(help, []string{"the " + settings.ID + " screen"}); err == nil {
 		t.Fatalf("an alias equal to another screen's id %s was taken", settings.ID)
+	}
+	help.Names.Aliases = append(help.Names.Aliases, settings.ID)
+	if got, err := m.Resolve(settings.ID); err != nil || got != settings {
+		t.Fatalf("Resolve(%s) = %v, %v; an id beats another screen's alias", settings.ID, got, err)
 	}
 }
