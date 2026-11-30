@@ -842,3 +842,22 @@ func TestPastTheStateLimitTheCrawlKnowsItIsNotOnTheScreen(t *testing.T) {
 		t.Fatalf("want 6 overlays, the limit, got %d:\n%s", overlays, m.Summary(true))
 	}
 }
+
+func TestAViewWithNothingToReadIsOneScreenWhereverItIsReachedFrom(t *testing.T) {
+	f := shop()
+	f.screen("game", widget{})
+	f.screen("help", title("Help"), button("back", "Back"), button("play_help", "Play the demo"))
+	f.link("home", "open_catalog", "game")
+	f.link("help", "play_help", "game")
+	f.link("game", "", "<back>")
+	m, _ := crawl(t, f, Options{Back: true})
+	blank := 0
+	for _, s := range m.Screens {
+		if len(s.Core) == 0 && s.Kind != KindExternal {
+			blank++
+		}
+	}
+	if blank != 1 {
+		t.Fatalf("want one blank screen, got %d:\n%s", blank, m.Summary(true))
+	}
+}
