@@ -107,8 +107,10 @@ Set up:
                                          simulators, Chrome and the tb daemon: one line per
                                          check, with the fix (changes no device; tb doctor -h)
   tb init [--dry-run]                    register tb's MCP server with the coding agents found
-                                         here (Claude Code, Codex, Gemini CLI), then run the
-                                         doctor checks (tb init -h)
+                                         here (Claude Code, Codex, Gemini CLI), write tb's agent
+                                         skill, then run the doctor checks (tb init -h)
+  tb skill install [--project]           put tb's agent skill where Codex, Gemini CLI, GitHub
+                                         Copilot, Cursor and Claude Code look for it (tb skill -h)
 
 -d takes a session name, serial/UDID or device name; TB_DEVICE is its default (not with -p).
 -d and -p may come before the command too: tb -d alice look.
@@ -237,6 +239,8 @@ func run(argv []string) int {
 		code = cmdDoctor(rest)
 	case "init":
 		code = cmdInit(rest)
+	case "skill":
+		code = cmdSkill(rest)
 	case "agent-guide", "guide":
 		code = cmdGuide(rest)
 	case "version", "--version", "-v":

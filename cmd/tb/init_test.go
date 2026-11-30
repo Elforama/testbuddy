@@ -38,6 +38,7 @@ func newFakeInit(t *testing.T, installed ...string) *fakeInit {
 			}
 			return "", nil
 		},
+		skill:  fakeSkill,
 		doctor: fakeDoctorEnv(),
 	}
 	return f
@@ -159,7 +160,8 @@ func TestInitDryRunChangesNothing(t *testing.T) {
 		"would run for Claude Code: claude mcp add --scope user tb -- /usr/local/bin/tb mcp",
 		"skipped Codex: already has tb (MCP server tb in ~/.codex/config.toml)",
 		"skipped Gemini CLI: not installed (no gemini on PATH)",
-		"dry run: nothing was changed (tb init writes no files itself; each client's own command records the server)")
+		"would write ~/.agents/skills/tb: the tb skill for Codex, Gemini CLI, GitHub Copilot and Cursor",
+		"dry run: nothing was changed")
 	if len(f.ran) != 0 {
 		t.Errorf("a dry run ran %v", f.ran)
 	}

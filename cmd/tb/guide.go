@@ -12,6 +12,7 @@ Set up:
                                   check (adb, devices, Xcode, simulators, Chrome, the daemon); changes no device
 - tb init [--dry-run]             registers tb's MCP server with Claude Code, Codex and Gemini CLI
                                   where installed; --dry-run prints the commands and changes nothing
+- tb skill install [--project]    writes this skill for Codex, Gemini CLI, GitHub Copilot, Cursor and Claude Code
 
 Explore an app:
 - tb devices                      list devices: free, in use (by whom), or your session

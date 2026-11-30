@@ -107,7 +107,8 @@ tools has no simulators: `problem xcode not installed`. Off a Mac, iOS is an
 `checks`).
 
 `tb init` registers tb's MCP server (`tb mcp`) with each coding agent it finds on PATH,
-through that client's own command, and writes no file itself:
+through that client's own command, then writes tb's agent skill as `tb skill install` does
+([Use with AI coding agents](#use-with-ai-coding-agents)):
 
 | Client | Command `tb init` runs | Skipped when |
 |---|---|---|
@@ -119,8 +120,8 @@ through that client's own command, and writes no file itself:
 that ran; a temporary build (`go run ./cmd/tb init`) is refused, since agents could not
 start it later. It prints one line per client (`added`,
 `skipped` with the reason, or `failed` with what the client said). `tb init --dry-run`
-prints the commands instead of running them. For Cursor, GitHub Copilot and other clients,
-set tb up by hand: see [Use with AI coding agents](#use-with-ai-coding-agents).
+prints the commands and folders instead. Cursor and GitHub Copilot get the skill; to give
+them the MCP server too, see [Use with AI coding agents](#use-with-ai-coding-agents).
 
 ## Quick start
 
@@ -562,27 +563,30 @@ The shell equivalent is `tb open -p web --headless --app URL`.
 
 ## Use with AI coding agents
 
-The portable [TestBuddy skill](.agents/skills/tb/SKILL.md) describes the same CLI workflow
-for inspecting, acting, previewing, and replaying. The agent needs shell access on a host
-with `tb` and the required device tools or browser.
+The portable [TestBuddy skill](.agents/skills/tb/SKILL.md) describes the CLI workflow for
+inspecting, acting, previewing, and replaying, with the full CLI reference, YAML flow
+format, gotchas, debugging guide and multi-device guide in `references/`. It follows the
+open [Agent Skills](https://agentskills.io/specification) format, and a test keeps it that
+way. The agent needs shell access on a host with `tb` and the required device tools or
+browser.
 
-| Client | How to load TestBuddy |
+`tb skill install` (also run by `tb init`) writes the skill that ships with this tb where
+the agents look for it, for every project of this user:
+
+| Folder | Read by |
 |---|---|
-| Codex | Open this repo so Codex can discover the skill under `.agents/skills` and read `AGENTS.md`. [Codex skill locations](https://developers.openai.com/api/reference/cli) |
-| Gemini CLI | Open this repo and check `/skills list`. `GEMINI.md` imports the shared repo instructions. [Gemini skill discovery](https://geminicli.com/docs/cli/skills/) · [Context imports](https://geminicli.com/docs/cli/gemini-md/) |
-| Cursor | Open this repo and select `tb` from the skill menu, or let Cursor discover it when relevant. [Cursor skill directories](https://cursor.com/docs/skills#skill-directories) |
-| GitHub Copilot in VS Code | Open this repo with Agent Skills enabled. VS Code can discover `.agents/skills` as a project skill location. [VS Code Agent Skills settings](https://code.visualstudio.com/docs/agents/reference/ai-settings#_agent-skills-settings) |
-| Claude Code | Use the bundled plugin below. |
+| `~/.agents/skills/tb` | Codex, Gemini CLI, GitHub Copilot (CLI, VS Code, Visual Studio), Cursor ([Codex](https://developers.openai.com/codex/skills) · [Gemini CLI](https://geminicli.com/docs/cli/skills/) · [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) · [Cursor](https://cursor.com/docs/skills)) |
+| `~/.claude/skills/tb` | Claude Code, written only when Claude Code is installed and the test-buddy plugin (below) is not; with the plugin, an earlier copy there is removed |
 
-`tb init` sets up Claude Code, Codex and Gemini CLI with tb's MCP server
-([Getting started](#getting-started)). The clients it does not cover are manual: load the
-skill as in the table (Cursor, GitHub Copilot), or add an MCP server whose command is `tb`
-with the argument `mcp` in the client's own MCP settings.
+Run it again after updating tb: it replaces the folder with the new version's skill.
+`tb skill install --project` writes `.agents/skills/tb` and `.claude/skills/tb` under the
+current folder instead, to commit with a project so everyone on it gets the skill. In this
+repository the skill is already in `.agents/skills`, and `GEMINI.md` imports `AGENTS.md`.
 
-To use the skill in another repo, copy the whole `tb` skill folder, including
-`references/`, into that project's skill directory and put the CLI on PATH. The folder
-includes the CLI reference, YAML flow format, gotchas, debugging guide and multi-device guide. For a client that
-reads project instructions or prompts, use the output of `tb agent-guide` as context.
+`tb init` also registers the MCP server with Claude Code, Codex and Gemini CLI
+([Getting started](#getting-started)). For other clients, add an MCP server whose command is
+`tb` with the argument `mcp` in the client's own MCP settings. For a client that reads only
+project instructions, use the output of `tb agent-guide` as context.
 
 ### Claude Code plugin
 
