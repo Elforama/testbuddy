@@ -25,31 +25,27 @@ func (m *Map) Route(from, to *Screen) ([]*Edge, error) {
 	}
 	seen := map[string]bool{from.ID: true}
 	queue := []*hop{{at: from.ID}}
-	for pass := 0; pass < 2; pass++ {
-		for len(queue) > 0 {
-			h := queue[0]
-			queue = queue[1:]
-			for _, e := range m.EdgesFrom(h.at) {
-				if seen[e.To] || e.To == e.From || (pass == 0 && e.Kind == "back") {
-					continue
-				}
-				if t := m.Screen(e.To); t == nil || t.Kind == KindExternal {
-					continue
-				}
-				seen[e.To] = true
-				next := &hop{prev: h, edge: e, at: e.To}
-				if e.To == to.ID {
-					var out []*Edge
-					for x := next; x.edge != nil; x = x.prev {
-						out = append([]*Edge{x.edge}, out...)
-					}
-					return out, nil
-				}
-				queue = append(queue, next)
+	for len(queue) > 0 {
+		h := queue[0]
+		queue = queue[1:]
+		for _, e := range m.EdgesFrom(h.at) {
+			if seen[e.To] || e.To == e.From || e.Kind == "back" {
+				continue
 			}
+			if t := m.Screen(e.To); t == nil || t.Kind == KindExternal {
+				continue
+			}
+			seen[e.To] = true
+			next := &hop{prev: h, edge: e, at: e.To}
+			if e.To == to.ID {
+				var out []*Edge
+				for x := next; x.edge != nil; x = x.prev {
+					out = append([]*Edge{x.edge}, out...)
+				}
+				return out, nil
+			}
+			queue = append(queue, next)
 		}
-		seen = map[string]bool{from.ID: true}
-		queue = []*hop{{at: from.ID}}
 	}
 	return nil, fmt.Errorf("the map has no way from %q to %q", from.Names.Display, to.Names.Display)
 }

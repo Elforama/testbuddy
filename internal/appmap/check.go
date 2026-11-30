@@ -65,7 +65,7 @@ func (c *Crawler) Check(ctx context.Context) *CheckReport {
 				break
 			}
 			want := m.Screen(e.To)
-			if want == nil || lost {
+			if want == nil || lost || e.Kind == "back" {
 				continue
 			}
 			line := CheckLine{From: s.Names.Display, Action: e.Label, Want: want.Names.Display}

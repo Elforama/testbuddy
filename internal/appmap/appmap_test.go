@@ -969,3 +969,34 @@ func TestALaunchThatLandsOnAnotherScreenDoesNotChangeTheExpectedOne(t *testing.T
 		t.Fatalf("arriving on another screen changed Settings: core %s -> %s, extra %q (err %v)", core, got, settings.Extra, err)
 	}
 }
+
+func TestARouteNeverUsesABackRecordedUnderAnotherHistory(t *testing.T) {
+	m := New(fakePkg, "android", []string{"launchApp"})
+	for _, id := range []string{"s1", "s2", "s3"} {
+		m.Screens = append(m.Screens, &Screen{ID: id, Kind: KindScreen, Names: Names{Display: id}})
+	}
+	m.Edges = []*Edge{
+		{From: "s1", To: "s2", Steps: []string{`tapOn: {id: "open"}`}, Kind: "tap"},
+		{From: "s2", To: "s3", Steps: []string{"back"}, Kind: "back"},
+	}
+	if route, err := m.Route(m.Screen("s1"), m.Screen("s3")); err == nil {
+		t.Fatalf("a back recorded from another history became a route: %d hops", len(route))
+	}
+	if route, err := m.Route(m.Screen("s2"), m.Screen("s3")); err == nil {
+		t.Fatalf("a path --from s2 used its recorded back: %d hops", len(route))
+	}
+}
+
+func TestCheckDoesNotReplayABackRecordedUnderAnotherHistory(t *testing.T) {
+	f := shop()
+	m, _ := crawl(t, f, Options{Back: true})
+	account, help := screenNamed(t, m, "Account"), screenNamed(t, m, "Help")
+	for _, e := range m.EdgesFrom(account.ID) {
+		if e.Kind == "back" {
+			e.To = help.ID
+		}
+	}
+	if rep := checker(m, f).Check(context.Background()); !rep.Passed() {
+		t.Fatalf("a back recorded from another history failed the check:\n%s", rep.Text())
+	}
+}
