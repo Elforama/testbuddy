@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/elforama/testbuddy/internal/flow"
+	"github.com/elforama/testbuddy/internal/look"
+	"github.com/elforama/testbuddy/internal/ui"
 )
 
 func TestCrawlMapsScreensAndNamesThemByTitle(t *testing.T) {
@@ -620,5 +622,37 @@ func TestAFirstScreenWithNothingToTapIsWaitedOut(t *testing.T) {
 	screens, _, _, _ := m.count()
 	if screens != 8 || m.Root().Names.Display != "Shop" {
 		t.Fatalf("want the whole shop behind a splash that shows nothing to tap, got %d screens:\n%s", screens, m.Summary(false))
+	}
+}
+
+func iosScreen(nodes ...*ui.Node) *look.Listing {
+	win := &ui.Window{ID: 1, Type: "app", Package: fakePkg, Active: true, Focused: true, Bounds: ui.Rect{R: 390, B: 844}}
+	root := &ui.Node{Depth: 0, Class: "Application", Bounds: ui.Rect{R: 390, B: 844}, Enabled: true}
+	win.Nodes = append([]*ui.Node{root}, nodes...)
+	s := &ui.Screen{Platform: "ios", Width: 390, Height: 844, Windows: []*ui.Window{win}}
+	s.Link()
+	return look.Build(s, look.NewRefs())
+}
+
+func TestATitleInsideANavigationBarNamesTheScreen(t *testing.T) {
+	l := iosScreen(
+		&ui.Node{Depth: 1, Class: "Other", ID: "Lists", Bounds: ui.Rect{T: 47, R: 390, B: 150}, Enabled: true},
+		&ui.Node{Depth: 2, Class: "Button", Text: "More", ID: "overflow", Clickable: true, Bounds: ui.Rect{L: 340, T: 51, R: 380, B: 90}, Enabled: true},
+		&ui.Node{Depth: 2, Class: "StaticText", Text: "Lists", Bounds: ui.Rect{L: 16, T: 105, R: 200, B: 140}, Enabled: true},
+		&ui.Node{Depth: 1, Class: "Button", Text: "All", ID: "filter_all", Clickable: true, Bounds: ui.Rect{L: 16, T: 161, R: 100, B: 200}, Enabled: true},
+	)
+	if got := Title(l, nil); got != "Lists" {
+		t.Fatalf("Title = %q, want Lists:\n%s", got, l.Text())
+	}
+}
+
+func TestAViewAboveTheTopOfTheScreenIsNotTheTitle(t *testing.T) {
+	l := iosScreen(
+		&ui.Node{Depth: 1, Class: "Other", Text: "dismiss popup", Bounds: ui.Rect{T: -844, R: 390, B: 543}, Enabled: true},
+		&ui.Node{Depth: 1, Class: "StaticText", Text: "Meal", Bounds: ui.Rect{L: 16, T: 574, R: 200, B: 600}, Enabled: true},
+		&ui.Node{Depth: 1, Class: "Button", Text: "Breakfast", ID: "meal_breakfast", Clickable: true, Bounds: ui.Rect{L: 16, T: 623, R: 150, B: 660}, Enabled: true},
+	)
+	if got := Title(l, nil); got != "Meal" {
+		t.Fatalf("Title = %q, want Meal:\n%s", got, l.Text())
 	}
 }
