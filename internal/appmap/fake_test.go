@@ -44,6 +44,8 @@ type fakeApp struct {
 	floating  map[string]bool
 	blank     int
 	slowStart int
+	splash    int
+	splashing int
 	lag       int
 	stale     int
 	before    string
@@ -135,6 +137,9 @@ func (f *fakeApp) Read(ctx context.Context) (*look.Listing, error) {
 	if f.blank > 0 {
 		f.blank--
 		at = "<blank>"
+	} else if f.splashing > 0 {
+		f.splashing--
+		at = "<splash>"
 	}
 	wins := []*ui.Window{f.window(1, at, page)}
 	if under := f.over[at]; under != "" {
@@ -190,6 +195,7 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 			f.stack = nil
 			f.open("home")
 			f.blank = f.slowStart
+			f.splashing = f.splash
 			f.unread = true
 		case "back":
 			if len(f.stack) == 0 {

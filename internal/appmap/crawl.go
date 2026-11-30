@@ -155,6 +155,18 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 	return l, v, nil
 }
 
+func (c *Crawler) launched(ctx context.Context) (*look.Listing, *View, error) {
+	l, v, err := c.read(ctx)
+	for i := 0; i < 30 && err == nil && ctx.Err() == nil; i++ {
+		if _, acts := c.parts(l, v); len(acts) > 0 {
+			break
+		}
+		c.Opt.Sleep(ctx, 500*time.Millisecond)
+		l, v, err = c.read(ctx)
+	}
+	return l, v, err
+}
+
 func (c *Crawler) after(ctx context.Context, from *Screen) (*look.Listing, *View, error) {
 	l, v, err := c.read(ctx)
 	if err != nil || c.Map.isExternal(l) || c.Map.ScoreView(from, v) < SameScreen {
@@ -431,11 +443,11 @@ func (c *Crawler) replay(ctx context.Context, s *Screen) error {
 		c.at = nil
 		return err
 	}
+	if _, _, err := c.launched(ctx); err != nil {
+		c.at = nil
+		return err
+	}
 	if len(s.Path) > 0 {
-		if _, _, err := c.read(ctx); err != nil {
-			c.at = nil
-			return err
-		}
 		if err := c.Dev.Run(ctx, s.Path); err != nil {
 			c.at = nil
 			return err
@@ -844,7 +856,7 @@ func (c *Crawler) Crawl(ctx context.Context) error {
 		if err := c.Dev.Run(ctx, m.Start); err != nil {
 			return fmt.Errorf("starting the app: %v", err)
 		}
-		l, v, err := c.read(ctx)
+		l, v, err := c.launched(ctx)
 		if err != nil {
 			return err
 		}

@@ -611,3 +611,14 @@ func TestAnAliasThatNamesAnotherScreenIsRefused(t *testing.T) {
 		t.Fatalf("a refused call added %q", s.Names.Aliases)
 	}
 }
+
+func TestAFirstScreenWithNothingToTapIsWaitedOut(t *testing.T) {
+	f := shop()
+	f.screen("<splash>", title("Loading..."))
+	f.splash = 12
+	m, _ := crawl(t, f, Options{Back: true})
+	screens, _, _, _ := m.count()
+	if screens != 8 || m.Root().Names.Display != "Shop" {
+		t.Fatalf("want the whole shop behind a splash that shows nothing to tap, got %d screens:\n%s", screens, m.Summary(false))
+	}
+}
