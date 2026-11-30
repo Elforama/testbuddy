@@ -59,6 +59,19 @@ several are available.
 - `tb test` turns Android animations off; a `tb do` session leaves them on.
 - In a TestBuddy checkout, `bench/flows/scenarios` holds working flows to model on.
 
+## Map an app, then work by screen name
+
+For more than a quick check, map the app once: `tb map -d DEVICE --app APP_ID --time 10m`
+(it does not tap labels that start with delete, pay, send, sign out and the like). Start
+every task on a mapped app with `tb map show`: one line per screen, its id, name and aliases.
+Name screens the way that list does, or by id (`s12`). When the screen you mean goes by
+another name in your task, add that name with `tb map alias "basket, shopping cart" --screen s7`
+so the next lookup finds it. Then `tb map path "Settings" -o flows/settings.yaml` writes a
+flow that reaches one, `tb map leads "Save" --on "Edit form" --to "Home" --run` checks that
+a button leads where it should, and `tb map go "Settings"` puts the device there to explore
+from. A name that fits several screens lists them: pick one, never guess. See the
+[CLI reference](references/cli.md#map-an-app).
+
 ## Run and diagnose a flow
 
 1. `tb check --lint flows/example.yaml` after editing YAML. Run the flow with

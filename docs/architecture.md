@@ -160,6 +160,26 @@ launch keeps mobile app data, and `clearState: true` requests a reset at launch.
 driver starts its own browser profile, and the flow launches by navigating to its URL.
 Replay reports the test result and uses the same failure artifacts as `tb test`.
 
+### App maps
+
+`tb map` builds a graph of an app's screens over an interactive session, and the other
+`tb map` commands read it. The code is `internal/appmap` (the graph and everything that
+needs no device) and `internal/session/appmap.go` (the daemon call that lends the crawler
+the session's device).
+
+| Part | File | What it holds |
+|---|---|---|
+| Map, screens, edges | `model.go` | The JSON saved in `.tb/map/<app>-<platform>.json`. A screen has a kind (`screen`, `overlay`, `state`, `external`), names, features, an anchor, its path from launch, its elements and its actions with what became of each. |
+| Recognising a screen | `features.go` | A listing becomes a set of features: the ids on it, the labels of tappable elements without one, and the web route. Text and state are left out, digits are folded, and rows of one shape count once. A feature weighs more the fewer screens have it. A listing is scored against a screen by precision (how much of what is seen belongs to the screen) scaled by recall of the screen's first view, so a scrolled view still matches. Titles decide only where features cannot. |
+| Names | `names.go` | The title (a heading, or the topmost text that is not a field's label or a selected tab), the label tapped to open it, the route, and names given by hand. `Find` and `Resolve` search all of them; an unclear name is an error that lists the candidates. |
+| Crawl | `crawl.go` | Breadth first over an interface with two calls, `Read` and `Run`. After each tap it reads until two reads agree, then classifies the result: a known screen, an overlay or state of the screen it came from, a new screen, or a place outside the app. It returns by a known one-step edge, the Android back key or the screen's own Back, and otherwise by relaunching and replaying the path. |
+| Paths and anchors | `graph.go` | Shortest path over edges; the flow text for `path` and `leads`; the anchor of each screen (an element no other screen has). |
+| Check, diff, coverage | `check.go`, `diff.go`, `cover.go` | Walk every edge again; compare two maps; follow flow files over the map. |
+
+The crawler never sleeps for a fixed time to let a screen load: it reads again after 250 ms
+until the features stop changing (eight reads at most), and waits longer only when it expects
+a particular screen and has not arrived.
+
 ## Platform components
 
 | Platform | Screen source | Input and lifecycle | Events |

@@ -269,6 +269,56 @@ reported as a crash. A passing `tb do` reads no log. `tb applog` prints the whol
 every error line; `tb test` writes the same to `app.log` in a failed flow's debug directory.
 Web sessions have no app log.
 
+## Map an app
+
+`tb map` crawls an app once and saves a graph of its screens and the taps that lead from one
+to the next (`.tb/map/<app>-<platform>.json`; `--map FILE` for another place). After that,
+screens are found, reached and asserted by name, without exploring again.
+
+| Command | What it does |
+|---|---|
+| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues. `--fresh` starts over. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something can be tapped. |
+| `tb map show [SCREEN] [--edges] [--html [FILE]] [--json]` | The screens, one line each (`--edges`: with where each action leads); one screen with its names, anchor, path, actions and listing; or the whole map as a page. |
+| `tb map find <words>` | Screens by any of their names, or by an element they hold ("add to cart"), best first. |
+| `tb map name <NAME> --screen SCREEN` | Give a screen a name of your own. It becomes the display name and is kept across crawls. |
+| `tb map alias <NAME>[, NAME...] --screen SCREEN [--remove]` | Add other names for a screen, comma-separated, without changing its display name; `--remove` takes them off. `tb map show` lists them after the name (`aka ...`), they are kept across crawls, and a name another screen already has is refused (exit 2). |
+| `tb map path <SCREEN> [--from SCREEN] [-o flow.yaml] [--run]` | A flow from launch to the screen: each step, then `assertVisible` on the anchor of the screen it reaches. |
+| `tb map leads <ACTION> --to SCREEN [--on SCREEN] [-o flow.yaml] [--run]` | "Does this button lead there?" Prints yes or no from the map (exit 0 or 1) and writes the flow that proves it: the path to the screen, the tap, the target's anchor. `--run` runs that flow on the device, and its result is the answer. |
+| `tb map where [-d alice] [--json]` | The mapped screen the device is on, with how sure it is, or "unknown screen" and the closest. |
+| `tb map go <SCREEN> [-d alice]` | Take the device to a screen (relaunch and its path), and check it arrived. Not recorded for `tb save`: `tb go` runs a saved path and is. |
+| `tb map check [-d alice] [--json]` | Walk every mapped link again. Lists links that now lead elsewhere, actions that are gone and screens it could not reach; exit 1 if any. |
+| `tb map diff <old.json> <new.json>` | Screens, actions and links added, removed or moved between two maps; exit 1 when they differ. |
+| `tb map cover <flows...>` | Which mapped screens and links the flows reach, read from the flow files (no device). |
+
+**Screens and names.** A screen is known by the ids on it and the labels of its controls, not
+by its text, so two products shown by one layout are one screen and a scrolled list is still
+the same screen. A dialog, sheet or drawer is an `overlay` of its screen, and a change that
+keeps most of the screen (a revealed section, content that loaded late) is a `state`; both
+are named after their screen: `Overlays / Sheet`. Every screen keeps several names: its
+title or headings, the label that was tapped to open it, its route (the web), names given
+with `tb map name` and aliases added with `tb map alias`. SCREEN accepts any of them, or the id (`s12`). A name that fits several
+screens prints the candidates and exits 2; nothing is guessed.
+
+**Anchors.** Each screen's anchor is an element found on it and on no other mapped screen,
+by id where there is one. The flows `path` and `leads` write assert it after each step, so a
+flow that lands on the wrong screen fails there.
+
+**What the crawl does not tap.** Labels that start with delete, remove, pay, buy, send, sign
+out, reset and the like (`--deny RE` replaces the list; `--allow RE` lets labels through),
+disabled controls, and elements only a screen point can reach. Rows of a list are tapped
+until three in a row lead to the same screen; the rest are marked `sampled`. A link that
+leaves the app is recorded and not followed. Map a debug build or a test account: the crawl
+taps nearly everything else.
+
+**Forms and sign-in.** Fields are not typed into unless `--inputs` is given: a YAML map of
+field pattern (matched against the id, hint or label) to value, or `auto` for placeholder
+values. With it, actions that did nothing or were disabled are tried again after filling the
+screen's fields. Values are stored in the map file: use test credentials. `--start-flow
+login.yaml` runs a flow after each launch, to map what is behind a sign-in.
+
+**Screenshots.** `--shots DIR` saves a screenshot of each new screen as it is found, named
+by its id (`s12.png`), and records the file in the map.
+
 ## Environment variables
 
 | Variable | Effect |

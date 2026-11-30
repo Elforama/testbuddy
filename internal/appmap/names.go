@@ -1,0 +1,447 @@
+package appmap
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/elforama/testbuddy/internal/look"
+)
+
+var notTitles = map[string]bool{"back": true, "close": true, "cancel": true, "done": true, "menu": true, "ok": true}
+
+func titleWorthy(label string) bool {
+	if label == "" || len([]rune(label)) > 48 || notTitles[strings.ToLower(label)] || strings.HasSuffix(strings.TrimSpace(label), ":") {
+		return false
+	}
+	letters := 0
+	for _, r := range label {
+		if unicode.IsLetter(r) {
+			letters++
+		}
+	}
+	return letters >= 2
+}
+
+func onScreen(e *look.Element) bool { return e.Bounds[1]+e.Bounds[3] >= 0 }
+
+func notTitlePlaces(l *look.Listing) map[int]bool {
+	byRef := map[int]*look.Element{}
+	for _, e := range l.Elements {
+		byRef[e.Ref] = e
+	}
+	skip := map[int]bool{}
+	var walk func(blocks []*look.Block, inElement, tabs bool)
+	walk = func(blocks []*look.Block, inElement, tabs bool) {
+		for _, b := range blocks {
+			if b.Ref != 0 {
+				if inElement || tabs {
+					skip[b.Ref] = true
+				}
+				e := byRef[b.Ref]
+				walk(b.Children, inElement || e == nil || e.Tappable, false)
+				continue
+			}
+			tappable := 0
+			for _, c := range b.Children {
+				if e := byRef[c.Ref]; e != nil && e.Tappable && !backLike.MatchString(e.Label) && !backLike.MatchString(e.ID) {
+					tappable++
+				}
+			}
+			walk(b.Children, inElement, b.Layout == "row" && tappable >= 2)
+		}
+	}
+	walk(l.Blocks, false, false)
+	return skip
+}
+
+func Title(l *look.Listing, only map[int]bool) string {
+	skip := notTitlePlaces(l)
+	use := func(e *look.Element) bool {
+		return (only == nil || only[e.Ref]) && e.Covered == "" && onScreen(e) && titleWorthy(e.Label)
+	}
+	for _, e := range l.Elements {
+		if e.Kind == "Heading" && use(e) {
+			return e.Label
+		}
+	}
+	var best *look.Element
+	first := l.Height
+	for _, e := range l.Elements {
+		if e.Covered == "" && onScreen(e) && e.Bounds[1] < first {
+			first = e.Bounds[1]
+		}
+	}
+	limit := first + l.Height/4
+	if only != nil {
+		limit = l.Height
+	}
+	for _, e := range l.Elements {
+		if e.Tappable || isField(e.Kind) || !use(e) || skip[e.Ref] || (e.Kind != "Text" && e.Kind != "View") {
+			continue
+		}
+		if e.Bounds[1] > limit {
+			continue
+		}
+		if best == nil || e.Bounds[1] < best.Bounds[1] {
+			best = e
+		}
+	}
+	if best != nil {
+		return best.Label
+	}
+	return ""
+}
+
+func Headings(l *look.Listing, only map[int]bool) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, e := range l.Elements {
+		if e.Kind != "Heading" || e.Covered != "" || !onScreen(e) || !titleWorthy(e.Label) || (only != nil && !only[e.Ref]) || seen[e.Label] {
+			continue
+		}
+		seen[e.Label] = true
+		out = append(out, e.Label)
+		if len(out) == 4 {
+			break
+		}
+	}
+	return out
+}
+
+func tidy(label string) string {
+	return strings.TrimRight(label, " ,;:·›»>→…")
+}
+
+func routeName(route string) string {
+	route = strings.TrimSuffix(route, "/")
+	if i := strings.LastIndexAny(route, "/#."); i >= 0 {
+		route = route[i+1:]
+	}
+	for _, suffix := range []string{"Activity", "Fragment", "ViewController", "Screen"} {
+		if strings.HasSuffix(route, suffix) && len(route) > len(suffix) {
+			route = strings.TrimSuffix(route, suffix)
+		}
+	}
+	if route == ":n" {
+		return ""
+	}
+	return route
+}
+
+func (m *Map) Rename() {
+	used := map[string]bool{}
+	claim := func(name string) string {
+		base := name
+		for i := 2; used[strings.ToLower(name)]; i++ {
+			name = fmt.Sprintf("%s (%d)", base, i)
+		}
+		used[strings.ToLower(name)] = true
+		return name
+	}
+	free := func(name string) bool { return name != "" && !used[strings.ToLower(name)] }
+	for _, s := range m.Screens {
+		s.Names.Route = routeName(s.Route)
+		if s.Kind == KindExternal {
+			s.Names.Display = claim("outside the app: " + s.Route)
+			continue
+		}
+		if len(s.Names.Given) > 0 {
+			s.Names.Display = claim(s.Names.Given[0])
+			continue
+		}
+		parent := m.Screen(s.Parent)
+		if parent != nil && s.Kind != KindScreen {
+			own := s.Names.Via
+			if s.Names.Title != "" && s.Names.Title != parent.Names.Title {
+				own = s.Names.Title
+			}
+			if backLike.MatchString(own) && s.Names.Title != "" {
+				own = s.Names.Title
+			}
+			if own == "" {
+				own = s.Kind
+			}
+			s.Names.Display = claim(parent.Names.Display + " / " + own)
+			continue
+		}
+		if s.TitleVaries {
+			name := "item"
+			for _, e := range m.Edges {
+				if from := m.Screen(e.From); e.To == s.ID && from != nil && from != s && from.Names.Display != "" {
+					name = from.Names.Display + " item"
+					break
+				}
+			}
+			s.Names.Display = claim(name)
+			continue
+		}
+		picked := ""
+		options := []string{s.Names.Title}
+		if len(s.Names.Headings) <= 2 {
+			options = append(options, s.Names.Headings...)
+		}
+		via := s.Names.Via
+		if backLike.MatchString(via) {
+			via = ""
+		}
+		for _, c := range append(options, via, s.Names.Route) {
+			if free(c) {
+				picked = c
+				break
+			}
+		}
+		if picked == "" {
+			switch {
+			case s.Names.Title != "" && via != "" && !strings.EqualFold(s.Names.Title, via):
+				picked = s.Names.Title + " (" + via + ")"
+			case s.Names.Title != "":
+				picked = s.Names.Title
+			case via != "":
+				picked = via
+			default:
+				picked = "screen " + s.ID
+			}
+		}
+		s.Names.Display = claim(picked)
+	}
+}
+
+var wordSplit = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+
+var fillerWords = map[string]bool{"the": true, "screen": true, "page": true, "view": true, "a": true, "an": true, "of": true, "to": true, "on": true}
+
+func words(s string) []string {
+	var out []string
+	spaced := regexp.MustCompile(`([a-z0-9])([A-Z])`).ReplaceAllString(s, "$1 $2")
+	for _, w := range wordSplit.Split(strings.ToLower(spaced), -1) {
+		if w != "" && !fillerWords[w] {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func nameScore(query, name string) float64 {
+	q, n := words(query), words(name)
+	if len(q) == 0 || len(n) == 0 {
+		return 0
+	}
+	if strings.Join(q, " ") == strings.Join(n, " ") {
+		return 1
+	}
+	in := map[string]bool{}
+	for _, w := range n {
+		in[w] = true
+	}
+	hit := 0
+	for _, w := range q {
+		if in[w] {
+			hit++
+			continue
+		}
+		for _, x := range n {
+			if len(w) >= 3 && (strings.HasPrefix(x, w) || strings.HasPrefix(w, x) && len(x) >= 3) {
+				hit++
+				break
+			}
+		}
+	}
+	if hit == 0 {
+		return 0
+	}
+	if hit == len(q) {
+		return 0.6 + 0.3*float64(len(q))/float64(len(n))
+	}
+	return 0.5 * float64(hit) / float64(len(q))
+}
+
+type Hit struct {
+	Screen *Screen `json:"-"`
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Score  float64 `json:"score"`
+	Why    string  `json:"why"`
+}
+
+func (m *Map) Find(query string) []Hit {
+	var hits []Hit
+	shown := map[string]string{}
+	for _, s := range m.Screens {
+		shown[strings.ToLower(s.Names.Display)] = s.ID
+	}
+	for _, s := range m.Screens {
+		if strings.EqualFold(s.ID, strings.TrimSpace(query)) {
+			return []Hit{{Screen: s, ID: s.ID, Name: s.Names.Display, Score: 1, Why: "id"}}
+		}
+	}
+	for _, s := range m.Screens {
+		for _, a := range s.Names.Aliases {
+			if sameName(query, a) {
+				return []Hit{{Screen: s, ID: s.ID, Name: s.Names.Display, Score: 1, Why: "alias " + quoted(a)}}
+			}
+		}
+	}
+	for _, s := range m.Screens {
+		best, why := 0.0, ""
+		for _, n := range s.Names.All() {
+			sc := nameScore(query, n)
+			if owner, taken := shown[strings.ToLower(n)]; taken && owner != s.ID {
+				sc *= 0.8
+			}
+			if sc > best {
+				best, why = sc, "name "+quoted(n)
+			}
+		}
+		for _, e := range s.Elements {
+			for _, text := range []string{e.Label, e.ID} {
+				if sc := 0.55 * nameScore(query, text); sc > best {
+					best, why = sc, "has "+e.Kind+" "+quoted(text)
+				}
+			}
+		}
+		if best >= 0.25 {
+			hits = append(hits, Hit{Screen: s, ID: s.ID, Name: s.Names.Display, Score: best, Why: why})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].Score != hits[j].Score {
+			return hits[i].Score > hits[j].Score
+		}
+		return hits[i].Screen.Depth < hits[j].Screen.Depth
+	})
+	if len(hits) > 8 {
+		hits = hits[:8]
+	}
+	return hits
+}
+
+func quoted(s string) string { return fmt.Sprintf("%q", s) }
+
+type Ambiguous struct {
+	Query string
+	Hits  []Hit
+}
+
+func (a *Ambiguous) Error() string {
+	if len(a.Hits) == 0 {
+		return fmt.Sprintf("no screen called %q in the map (tb map show lists them)", a.Query)
+	}
+	var names []string
+	for _, h := range a.Hits {
+		names = append(names, fmt.Sprintf("%s %q", h.ID, h.Name))
+	}
+	return fmt.Sprintf("%q could be several screens: %s. Name one exactly, or use its id", a.Query, strings.Join(names, ", "))
+}
+
+func (m *Map) Resolve(query string) (*Screen, error) {
+	hits := m.Find(query)
+	if len(hits) == 0 {
+		return nil, &Ambiguous{Query: query}
+	}
+	top := hits[0]
+	clear := len(hits) == 1 || top.Score-hits[1].Score >= 0.1
+	if top.Score >= 0.6 && clear {
+		return top.Screen, nil
+	}
+	return nil, &Ambiguous{Query: query, Hits: hits}
+}
+
+func sameName(a, b string) bool {
+	return strings.Join(words(a), " ") == strings.Join(words(b), " ")
+}
+
+func (m *Map) AddAliases(s *Screen, names []string) ([]string, error) {
+	for _, n := range names {
+		for _, o := range m.Screens {
+			if o == s {
+				continue
+			}
+			if sameName(n, o.ID) {
+				return nil, fmt.Errorf("%q is the id of %s %q: an alias cannot be a screen id", n, o.ID, o.Names.Display)
+			}
+			for _, taken := range o.Names.All() {
+				if sameName(n, taken) {
+					return nil, fmt.Errorf("%q already names %s %q: an alias must name one screen", n, o.ID, o.Names.Display)
+				}
+			}
+		}
+	}
+	var added []string
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		if len(words(n)) == 0 {
+			continue
+		}
+		known := false
+		for _, have := range append(s.Names.All(), added...) {
+			if sameName(n, have) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			added = append(added, n)
+		}
+	}
+	s.Names.Aliases = append(s.Names.Aliases, added...)
+	return added, nil
+}
+
+func (s *Screen) RemoveAliases(names []string) []string {
+	var kept, gone []string
+	for _, a := range s.Names.Aliases {
+		drop := false
+		for _, n := range names {
+			if sameName(a, n) {
+				drop = true
+				break
+			}
+		}
+		if drop {
+			gone = append(gone, a)
+		} else {
+			kept = append(kept, a)
+		}
+	}
+	s.Names.Aliases = kept
+	return gone
+}
+
+func (m *Map) FindAction(s *Screen, query string) (*Action, error) {
+	var best *Action
+	bestScore, ties := 0.0, 0
+	for _, a := range s.Actions {
+		if a.Field {
+			continue
+		}
+		sc := nameScore(query, a.Label)
+		if id := nameScore(query, a.ID); id > sc {
+			sc = id
+		}
+		if strings.TrimSpace(query) == a.Selector {
+			sc = 1
+		}
+		switch {
+		case sc > bestScore:
+			best, bestScore, ties = a, sc, 1
+		case sc == bestScore && sc > 0:
+			ties++
+		}
+	}
+	if best == nil || bestScore < 0.6 {
+		var have []string
+		for _, a := range s.Actions {
+			if !a.Field && a.Label != "" {
+				have = append(have, quoted(a.Label))
+			}
+		}
+		return nil, fmt.Errorf("no action called %q on %q; it has %s", query, s.Names.Display, strings.Join(have, ", "))
+	}
+	if ties > 1 {
+		return nil, fmt.Errorf("%q matches %d actions on %q: use its id or selector", query, ties, s.Names.Display)
+	}
+	return best, nil
+}
