@@ -250,6 +250,10 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		return resp
 	}
 
+	kept := ""
+	if m != nil && (a.StartFlow != "" || a.ClearState) {
+		kept = "note: the saved map keeps its start (" + strings.Join(m.Start, ", ") + "); --start-flow and --clear-state apply to a new one: pass --fresh\n"
+	}
 	if m == nil {
 		launch := "launchApp"
 		if a.ClearState {
@@ -263,6 +267,11 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 			}
 			if _, err := os.Stat(file); err != nil {
 				return fail(2, "--start-flow: %v", err)
+			}
+			rel, err := filepath.Rel(req.Cwd, file)
+			mapRel, merr := filepath.Rel(req.Cwd, path)
+			if err == nil && merr == nil && !strings.HasPrefix(rel, "..") && !strings.HasPrefix(mapRel, "..") {
+				file = rel
 			}
 			quoted, _ := json.Marshal(file)
 			start = append(start, "runFlow: "+string(quoted))
@@ -305,7 +314,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if crawlErr != nil {
 		return fail(1, "%v", crawlErr)
 	}
-	text := m.Headline() + "\n"
+	text := kept + m.Headline() + "\n"
 	if why := c.Stopped(); why != "" {
 		text += "stopped early: " + why + " (run tb map again to continue)\n"
 	}

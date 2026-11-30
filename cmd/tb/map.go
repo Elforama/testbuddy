@@ -100,9 +100,11 @@ func findMap(a *args) (string, *appmap.Map, error) {
 		m    *appmap.Map
 	}
 	var maps []found
+	var bad []string
 	for _, f := range files {
 		m, err := appmap.Load(f)
 		if err != nil {
+			bad = append(bad, fmt.Sprintf("%s: %v", f, err))
 			continue
 		}
 		if p := a.str("platform"); p != "" && m.Platform != p {
@@ -115,6 +117,9 @@ func findMap(a *args) (string, *appmap.Map, error) {
 	}
 	switch len(maps) {
 	case 0:
+		if len(bad) > 0 {
+			return "", nil, fmt.Errorf("no map here could be read:\n  %s", strings.Join(bad, "\n  "))
+		}
 		return "", nil, errors.New("no map here (.tb/map): run tb map first, or pass --map FILE")
 	case 1:
 		return maps[0].file, maps[0].m, nil

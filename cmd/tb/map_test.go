@@ -237,3 +237,32 @@ func TestMapSecretsComeFromEveryMapOfTheAppHere(t *testing.T) {
 		t.Fatalf("secrets %v", got)
 	}
 }
+
+func TestMapSaysWhichMapFileItCouldNotRead(t *testing.T) {
+	dir := t.TempDir()
+	mapDir(t, dir)
+	if err := os.MkdirAll(filepath.Join(".tb", "map"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(".tb", "map", "com.app-android.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := parseArgs(nil, mapFlags...)
+	if _, _, err := findMap(a); err == nil || !strings.Contains(err.Error(), "com.app-android.json") {
+		t.Fatalf("findMap: %v", err)
+	}
+}
+
+func TestTheMapToolGivesACrawlATimeLimit(t *testing.T) {
+	cases := map[string]string{
+		"-d solo --app com.app":           "-d solo --app com.app --time 10m",
+		"-d solo --app com.app --time 2m": "-d solo --app com.app --time 2m",
+		"show":                            "show",
+		"go Settings -d solo":             "go Settings -d solo",
+	}
+	for in, want := range cases {
+		if got := strings.Join(mapToolArgs(strings.Fields(in)), " "); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

@@ -197,3 +197,32 @@ func TestAFreshCrawlKeepsTheNamesAndAliasesGivenToItsScreens(t *testing.T) {
 		t.Fatalf("after --fresh: %+v", n)
 	}
 }
+
+func TestAStartFlowIsSavedRelativeAndAResumeSaysItIsKept(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "flows"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "flows", "login.yaml"), []byte("appId: com.app\n---\n- waitForAnimationToEnd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "startFlow": "flows/login.yaml"}, dir); !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	m, err := appmap.Load(appmap.DefaultPath(dir, "com.app", "android"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(m.Start, "|"); got != `launchApp|runFlow: "flows/login.yaml"` {
+		t.Fatalf("start %q", got)
+	}
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "clearState": true}, dir)
+	if !resp.OK || !strings.Contains(resp.Text, "--fresh") {
+		t.Fatalf("a resume with --clear-state should say it keeps the saved start: %s", resp.Text)
+	}
+}
