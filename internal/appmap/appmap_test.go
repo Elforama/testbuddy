@@ -1072,3 +1072,17 @@ func TestGoFromWhereTheDeviceIsSkipsTheRelaunch(t *testing.T) {
 		t.Fatalf("a path that ends elsewhere should name where: %v", err)
 	}
 }
+
+func TestScreenDetailFoldsRepeatedRowsAndShowsWhereItIsReachedFrom(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	catalog := screenNamed(t, m, "Catalog")
+	text := m.Detail(catalog)
+	if n := strings.Count(text, "sampled"); n != 1 {
+		t.Fatalf("want the sampled rows on one line, got %d:\n%s", n, text)
+	}
+	for _, want := range []string{"reached from: s1 Shop (tap \"Catalog\")", `{id: "item_1"}`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("detail lacks %q:\n%s", want, text)
+		}
+	}
+}
