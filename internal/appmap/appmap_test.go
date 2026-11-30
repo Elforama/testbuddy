@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -998,5 +999,32 @@ func TestCheckDoesNotReplayABackRecordedUnderAnotherHistory(t *testing.T) {
 	}
 	if rep := checker(m, f).Check(context.Background()); !rep.Passed() {
 		t.Fatalf("a back recorded from another history failed the check:\n%s", rep.Text())
+	}
+}
+
+func TestCoverDoesNotGuessWhereAnUnknownTapLed(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	cmds, err := flow.ParseCommands("", []byte("- launchApp\n- tapOn: Mystery promo\n- tapOn: {id: back}\n- tapOn: {id: open_account}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cov := m.Cover([]*flow.Flow{{Commands: cmds}})
+	if cov.Unresolved != 2 {
+		t.Fatalf("the unknown tap and the Back that many screens have should both be unresolved: %+v", cov)
+	}
+	if slices.Contains(cov.Missing, "Account") {
+		t.Fatalf("open_account is on one screen only, so the flow is back on the map there: %+v", cov)
+	}
+}
+
+func TestCoverStaysOnAScreenAfterTappingItsField(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	cmds, err := flow.ParseCommands("", []byte("- launchApp\n- tapOn: {id: open_signin}\n- tapOn: {id: email}\n- inputText: a@b.c\n- tapOn: {id: back}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cov := m.Cover([]*flow.Flow{{Commands: cmds}})
+	if cov.Unresolved != 1 || cov.EdgesHit < 2 {
+		t.Fatalf("after the field, Back on the sign-in screen should still resolve: %+v", cov)
 	}
 }

@@ -79,6 +79,20 @@ func (m *Map) actionFor(s *Screen, sel *flow.Selector, env map[string]string) *A
 	return first
 }
 
+func (m *Map) onlyScreenWith(sel *flow.Selector, env map[string]string) *Screen {
+	var found *Screen
+	for _, s := range m.Screens {
+		if s.Kind == KindExternal || m.actionFor(s, sel, env) == nil {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = s
+	}
+	return found
+}
+
 func (m *Map) Cover(flows []*flow.Flow) *Coverage {
 	hitScreen := map[string]bool{}
 	hitEdge := map[*Edge]bool{}
@@ -110,10 +124,18 @@ func (m *Map) Cover(flows []*flow.Flow) *Coverage {
 			case "tapOn", "doubleTapOn", "longPressOn":
 				cov.Taps++
 				if at == nil {
+					if at = m.onlyScreenWith(c.Selector, env); at != nil {
+						hitScreen[at.ID] = true
+					}
+				}
+				if at == nil {
 					cov.Unresolved++
 					continue
 				}
 				a := m.actionFor(at, c.Selector, env)
+				if a == nil {
+					at = nil
+				}
 				if a == nil || a.To == "" {
 					cov.Unresolved++
 					continue
