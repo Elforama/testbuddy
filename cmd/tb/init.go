@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,14 +23,15 @@ client's own command, for every project of this user:
   Gemini CLI    gemini mcp add --scope user tb <tb> mcp
 
 One line per client: added, skipped (not installed, or it already has tb: an MCP server
-named tb, or Claude Code's test-buddy plugin) or failed. It writes no file itself. <tb> is
+named tb, or Claude Code's test-buddy plugin) or failed. Then it writes tb's agent skill
+where the agents look for it, as tb skill install does (tb skill -h). <tb> is
 the tb on PATH when that is the tb that ran, else the full path of the one that ran; a
 temporary build (go run) is refused. It ends with the checks of tb doctor. Other clients: see "Use with AI coding agents" in the README.
 
-  --dry-run   print the commands it would run, and change nothing
+  --dry-run   print the commands it would run and the folders it would write, and change nothing
 
-Exit status: 0 ok, 1 a client's command failed, 2 bad input or a temporary build. tb doctor's status says
-whether the setup itself is ready.
+Exit status: 0 ok, 1 a client's command failed or a skill folder could not be written,
+2 bad input or a temporary build. tb doctor's status says whether the setup itself is ready.
 `
 
 type initEnv struct {
@@ -38,6 +40,7 @@ type initEnv struct {
 	tempDir  string
 	lookPath func(string) (string, error)
 	run      func(name string, args ...string) (string, error)
+	skill    fs.FS
 	doctor   doctorEnv
 }
 
@@ -82,7 +85,7 @@ func claudeHasTB(home string) string {
 	if jsonHasKey(filepath.Join(home, ".claude.json"), "mcpServers", "tb") {
 		return "MCP server tb in ~/.claude.json"
 	}
-	if jsonHasKey(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), "plugins", "test-buddy@test-buddy") {
+	if claudeHasPlugin(home) {
 		return "the test-buddy plugin: the tb CLI and skill"
 	}
 	return ""
@@ -173,8 +176,9 @@ func runInit(e initEnv, dryRun bool, w, errw io.Writer) int {
 	if !found {
 		fmt.Fprintln(w, "no supported coding agent found: tb agent-guide prints instructions any agent can use")
 	}
+	code = max(code, installForHome(e.skill, e.home, e.lookPath, dryRun, w))
 	if dryRun {
-		fmt.Fprintln(w, "dry run: nothing was changed (tb init writes no files itself; each client's own command records the server)")
+		fmt.Fprintln(w, "dry run: nothing was changed")
 	}
 	doctor(e.doctor, false, w)
 	return code
@@ -204,7 +208,7 @@ func cmdInit(argv []string) int {
 		return 1
 	}
 	e := initEnv{home: home, tb: resolved(tb), tempDir: resolved(os.TempDir()), lookPath: exec.LookPath,
-		run: runCommand, doctor: systemDoctorEnv()}
+		run: runCommand, skill: builtInSkill(), doctor: systemDoctorEnv()}
 	return runInit(e, a.flag("dry-run"), os.Stdout, os.Stderr)
 }
 
