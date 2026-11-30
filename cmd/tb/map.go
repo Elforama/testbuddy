@@ -33,7 +33,8 @@ retries what failed):
                             remove, pay, buy, send, sign out, reset or the like, or a short one
                             with that word anywhere ("Yes, delete"), is not tapped, even disabled
       --shots DIR           save a screenshot of each new screen there, named by screen id
-      --fresh               start a new map instead of continuing the saved one
+      --fresh               start a new map instead of continuing the saved one; names and
+                            aliases given to its screens carry over to the same screens
       --map FILE            the map file (default .tb/map/<app>-<platform>.json)
 
 Read the map (no device):

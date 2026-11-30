@@ -66,8 +66,7 @@ func actionKeys(old, new *Screen) func(*Action) string {
 	}
 }
 
-func Diff(old, new *Map) *DiffReport {
-	rep := &DiffReport{}
+func pairScreens(old, new *Map) map[string]*Screen {
 	pair := map[string]*Screen{}
 	taken := map[string]bool{}
 	for _, o := range old.Screens {
@@ -87,7 +86,38 @@ func Diff(old, new *Map) *DiffReport {
 		if best != nil && bestAt >= ExpectedScreen {
 			pair[o.ID] = best
 			taken[best.ID] = true
-		} else {
+		}
+	}
+	return pair
+}
+
+func (m *Map) KeepNames(old *Map) {
+	pair := pairScreens(old, m)
+	for id, n := range pair {
+		if o := old.Screen(id); len(n.Names.Given) == 0 {
+			n.Names.Given = o.Names.Given
+		}
+	}
+	m.Rename()
+	for _, o := range old.Screens {
+		if n := pair[o.ID]; n != nil {
+			for _, a := range o.Names.Aliases {
+				m.AddAliases(n, []string{a})
+			}
+		}
+	}
+	m.Rename()
+}
+
+func Diff(old, new *Map) *DiffReport {
+	rep := &DiffReport{}
+	pair := pairScreens(old, new)
+	taken := map[string]bool{}
+	for _, n := range pair {
+		taken[n.ID] = true
+	}
+	for _, o := range old.Screens {
+		if o.Kind != KindExternal && pair[o.ID] == nil {
 			rep.Removed = append(rep.Removed, o.Names.Display)
 		}
 	}

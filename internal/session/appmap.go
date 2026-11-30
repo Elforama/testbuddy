@@ -173,7 +173,10 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		}()
 	}
 
-	var m *appmap.Map
+	var m, before *appmap.Map
+	if a.Mode == "crawl" && a.Fresh {
+		before, _ = appmap.Load(path)
+	}
 	if !(a.Mode == "crawl" && a.Fresh) {
 		m, err = appmap.Load(path)
 		if err != nil && !(a.Mode == "crawl" && errors.Is(err, os.ErrNotExist)) {
@@ -281,12 +284,19 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		}
 	}
 	m.Hide = replacer(d.secretNames())
+	keep := func(m *appmap.Map) {
+		if before != nil {
+			m.KeepNames(before)
+		}
+	}
 	opt.Checkpoint = func(m *appmap.Map) {
 		m.Finish()
+		keep(m)
 		m.Save(path)
 	}
 	c := appmap.NewCrawler(m, dev, opt)
 	crawlErr := c.Crawl(ctx)
+	keep(m)
 	if len(m.Screens) > 0 {
 		if err := m.Save(path); err != nil {
 			return fail(1, "%v", err)

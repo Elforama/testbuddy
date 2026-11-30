@@ -1086,3 +1086,19 @@ func TestScreenDetailFoldsRepeatedRowsAndShowsWhereItIsReachedFrom(t *testing.T)
 		}
 	}
 }
+
+func TestNamesMatchWithOrWithoutTheirSpaces(t *testing.T) {
+	f := shop()
+	f.screen("signin", title("Login"), button("back", "Back"), field("email", "Email"), button("continue", "Continue"))
+	m, _ := crawl(t, f, Options{Back: true})
+	login := screenNamed(t, m, "Login")
+	if got, err := m.Resolve("log in"); err != nil || got != login {
+		t.Fatalf("Resolve(log in) = %v, %v", got, err)
+	}
+	if _, err := m.AddAliases(screenNamed(t, m, "Help"), []string{"log-in"}); err == nil {
+		t.Fatal("log-in names Login already")
+	}
+	if _, err := m.AddAliases(login, []string{"s40"}); err == nil {
+		t.Fatal("an alias shaped like a screen id was taken; a later crawl's s40 would shadow it")
+	}
+}

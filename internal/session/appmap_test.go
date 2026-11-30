@@ -167,3 +167,33 @@ func TestMapTakesTheAppFromTheMapNotFromWhatIsInFront(t *testing.T) {
 		t.Fatalf("go with the launcher in front: exit %d %q", resp.Exit, resp.Text)
 	}
 }
+
+func TestAFreshCrawlKeepsTheNamesAndAliasesGivenToItsScreens(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir)
+	path := appmap.DefaultPath(dir, "com.app", "android")
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Screens[0].Names.Given = []string{"Preferences"}
+	m.Screens[0].Names.Aliases = []string{"options"}
+	m.Rename()
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "fresh": true}, dir); !resp.OK {
+		t.Fatalf("fresh crawl: %s", resp.Text)
+	}
+	if m, err = appmap.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if n := m.Screens[0].Names; n.Display != "Preferences" || !slices.Contains(n.Aliases, "options") {
+		t.Fatalf("after --fresh: %+v", n)
+	}
+}

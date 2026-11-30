@@ -135,13 +135,13 @@ func (m *Map) Rename() {
 	used := map[string]bool{}
 	claim := func(name string) string {
 		base := name
-		for i := 2; used[strings.ToLower(name)]; i++ {
+		for i := 2; used[nameKey(name)]; i++ {
 			name = fmt.Sprintf("%s (%d)", base, i)
 		}
-		used[strings.ToLower(name)] = true
+		used[nameKey(name)] = true
 		return name
 	}
-	free := func(name string) bool { return name != "" && !used[strings.ToLower(name)] }
+	free := func(name string) bool { return name != "" && !used[nameKey(name)] }
 	for _, s := range m.Screens {
 		s.Names.Route = routeName(s.Route)
 		if s.Kind == KindExternal {
@@ -229,7 +229,7 @@ func nameScore(query, name string) float64 {
 	if len(q) == 0 || len(n) == 0 {
 		return 0
 	}
-	if strings.Join(q, " ") == strings.Join(n, " ") {
+	if strings.Join(q, "") == strings.Join(n, "") {
 		return 1
 	}
 	in := map[string]bool{}
@@ -413,11 +413,23 @@ func (m *Map) closest(hits []Hit) []*Screen {
 	return out
 }
 
-func sameName(a, b string) bool {
-	return strings.Join(words(a), " ") == strings.Join(words(b), " ")
+func nameKey(s string) string {
+	if k := strings.Join(words(s), ""); k != "" {
+		return k
+	}
+	return strings.ToLower(strings.TrimSpace(s))
 }
 
+func sameName(a, b string) bool { return nameKey(a) == nameKey(b) }
+
+var idShaped = regexp.MustCompile(`(?i)^s\d+$`)
+
 func (m *Map) AddAliases(s *Screen, names []string) ([]string, error) {
+	for _, n := range names {
+		if idShaped.MatchString(strings.TrimSpace(n)) {
+			return nil, fmt.Errorf("%q looks like a screen id: an alias cannot, or a later screen with that id would hide it", n)
+		}
+	}
 	for _, n := range names {
 		for _, o := range m.Screens {
 			if o == s {
