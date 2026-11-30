@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 
 	"github.com/elforama/testbuddy"
 )
@@ -22,8 +21,9 @@ Writes the tb skill (SKILL.md and references/, as of this tb's version) to:
   ~/.claude/skills/tb   Claude Code, when it is installed and its test-buddy plugin is not
                         (with the plugin, an earlier copy there is removed)
 
-Run it again after updating tb: it replaces the folder with this tb's copy. A tb folder that
-holds another skill (no name: tb in its SKILL.md) is left as it is. tb init runs it too.
+Run it again after updating tb: it replaces the folder with this tb's copy. It replaces only
+a folder it wrote (it leaves a .tb-skill file there): a tb folder of your own, or tb's
+source folder in a TestBuddy checkout, is left as it is (exit 1). tb init runs it too.
 
   --project   write .agents/skills/tb and .claude/skills/tb under the current folder instead,
               to commit with the project
@@ -75,16 +75,16 @@ func homeSkillPlaces(home string, lookPath func(string) (string, error)) []skill
 	return skillPlaces(home, "~", err == nil && !claudeHasPlugin(home))
 }
 
-var tbSkillName = regexp.MustCompile(`(?m)^name:\s*["']?tb["']?\s*$`)
+const skillMarker = ".tb-skill"
 
-func isTBSkill(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
-	return err == nil && tbSkillName.Match(b)
+func wroteSkill(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, skillMarker))
+	return err == nil
 }
 
 func holdsOtherSkill(dir string) bool {
-	_, err := os.Stat(dir)
-	return err == nil && !isTBSkill(dir)
+	_, err := os.Lstat(dir)
+	return err == nil && !wroteSkill(dir)
 }
 
 func dropClaudeCopy(home string, dryRun bool, w io.Writer) int {
@@ -93,7 +93,7 @@ func dropClaudeCopy(home string, dryRun bool, w io.Writer) int {
 	}
 	dir := filepath.Join(home, ".claude", "skills", "tb")
 	switch {
-	case !isTBSkill(dir):
+	case !wroteSkill(dir):
 		fmt.Fprintln(w, "skipped Claude Code: its test-buddy plugin has the skill")
 	case dryRun:
 		fmt.Fprintln(w, "would remove ~/.claude/skills/tb: Claude Code's test-buddy plugin has the skill")
@@ -119,7 +119,11 @@ func writeSkill(src fs.FS, dir string) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return err
 	}
-	return os.CopyFS(dir, src)
+	if err := os.CopyFS(dir, src); err != nil {
+		return err
+	}
+	note := "written by tb skill install (tb " + version + "); tb replaces this folder\n"
+	return os.WriteFile(filepath.Join(dir, skillMarker), []byte(note), 0o644)
 }
 
 func installSkills(src fs.FS, places []skillPlace, dryRun bool, w io.Writer) int {
@@ -127,7 +131,7 @@ func installSkills(src fs.FS, places []skillPlace, dryRun bool, w io.Writer) int
 	for _, p := range places {
 		switch {
 		case holdsOtherSkill(p.dir):
-			fmt.Fprintf(w, "failed %s: it has no SKILL.md naming tb (another skill?), left as it is\n", p.shown)
+			fmt.Fprintf(w, "failed %s: tb skill install did not write it (your own copy, or tb's source?), left as it is: remove it to install\n", p.shown)
 			code = 1
 		case dryRun:
 			fmt.Fprintf(w, "would write %s: the tb skill for %s\n", p.shown, p.who)

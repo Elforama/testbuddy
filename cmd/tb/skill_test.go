@@ -64,6 +64,7 @@ func TestSkillInstallReplacesAnOlderCopy(t *testing.T) {
 	os.MkdirAll(filepath.Join(dir, "references"), 0o755)
 	os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\nname: tb\ndescription: old\n---\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "references", "gone.md"), []byte("old"), 0o644)
+	os.WriteFile(filepath.Join(dir, ".tb-skill"), []byte("old"), 0o644)
 	if _, code := runSkillInstall(t, home, false, false); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
@@ -82,7 +83,7 @@ func TestSkillInstallLeavesAnotherSkillAlone(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\nname: terabyte\ndescription: disks\n---\n"), 0o644)
 	out, code := runSkillInstall(t, home, true, false)
 	wantLines(t, out,
-		"failed ~/.agents/skills/tb: it has no SKILL.md naming tb (another skill?), left as it is",
+		"failed ~/.agents/skills/tb: tb skill install did not write it (your own copy, or tb's source?), left as it is: remove it to install",
 		"wrote ~/.claude/skills/tb: the tb skill for Claude Code")
 	if code != 1 {
 		t.Errorf("exit %d, want 1", code)
@@ -233,13 +234,34 @@ func TestSkillInstallRemovesItsClaudeCopyOnceThePluginIsThere(t *testing.T) {
 	}
 }
 
-func TestSkillInstallReplacesACopyWithWindowsLineEnds(t *testing.T) {
+func TestSkillInstallLeavesTheSourceFolderAlone(t *testing.T) {
+	repo := t.TempDir()
+	t.Chdir(repo)
+	src := filepath.Join(repo, ".agents", "skills", "tb")
+	os.MkdirAll(src, 0o755)
+	os.WriteFile(filepath.Join(src, "SKILL.md"), []byte("---\nname: tb\ndescription: being edited\n---\n"), 0o644)
+	var b bytes.Buffer
+	code := runSkill([]string{"install", "--project"}, skillEnv{home: t.TempDir(), lookPath: noClaude, src: fakeSkill}, &b, &b)
+	wantLines(t, b.String(), "failed .agents/skills/tb: tb skill install did not write it (your own copy, or tb's source?), left as it is: remove it to install")
+	if code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	if got := readFile(t, filepath.Join(src, "SKILL.md")); !strings.Contains(got, "being edited") {
+		t.Errorf("the source folder was replaced: %q", got)
+	}
+}
+
+func TestSkillInstallLeavesAHandMadeClaudeSkillBesideThePlugin(t *testing.T) {
 	home := t.TempDir()
-	dir := filepath.Join(home, ".agents", "skills", "tb")
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\r\nname: tb\r\ndescription: old\r\n---\r\n"), 0o644)
-	if out, code := runSkillInstall(t, home, false, false); code != 0 {
-		t.Errorf("exit %d\n%s", code, out)
+	installPlugin(t, home)
+	own := filepath.Join(home, ".claude", "skills", "tb")
+	os.MkdirAll(own, 0o755)
+	os.WriteFile(filepath.Join(own, "SKILL.md"), []byte("---\nname: tb\ndescription: mine\n---\n"), 0o644)
+	var b bytes.Buffer
+	runSkill([]string{"install"}, skillEnv{home: home, lookPath: withClaude, src: fakeSkill}, &b, &b)
+	wantLines(t, b.String(), "skipped Claude Code: its test-buddy plugin has the skill")
+	if _, err := os.Stat(filepath.Join(own, "SKILL.md")); err != nil {
+		t.Errorf("a skill tb did not write was removed: %v", err)
 	}
 }
 
@@ -261,7 +283,7 @@ func TestInitFailsWhenASkillFolderIsRefused(t *testing.T) {
 	f := newFakeInit(t)
 	f.write(t, ".agents/skills/tb/SKILL.md", "---\nname: terabyte\n---\n")
 	out, code := f.init(false)
-	wantLines(t, out, "failed ~/.agents/skills/tb: it has no SKILL.md naming tb (another skill?), left as it is")
+	wantLines(t, out, "failed ~/.agents/skills/tb: tb skill install did not write it (your own copy, or tb's source?), left as it is: remove it to install")
 	if code != 1 {
 		t.Errorf("exit %d, want 1", code)
 	}

@@ -578,7 +578,9 @@ the agents look for it, for every project of this user:
 | `~/.agents/skills/tb` | Codex, Gemini CLI, GitHub Copilot (CLI, VS Code, Visual Studio), Cursor ([Codex](https://developers.openai.com/codex/skills) · [Gemini CLI](https://geminicli.com/docs/cli/skills/) · [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) · [Cursor](https://cursor.com/docs/skills)) |
 | `~/.claude/skills/tb` | Claude Code, written only when Claude Code is installed and the test-buddy plugin (below) is not; with the plugin, an earlier copy there is removed |
 
-Run it again after updating tb: it replaces the folder with the new version's skill.
+Run it again after updating tb: it replaces the folder with the new version's skill. It
+replaces only a folder it wrote (it leaves a `.tb-skill` file there), so a `tb` skill of your
+own, or this repository's `.agents/skills/tb`, is left as it is.
 `tb skill install --project` writes `.agents/skills/tb` and `.claude/skills/tb` under the
 current folder instead, to commit with a project so everyone on it gets the skill. In this
 repository the skill is already in `.agents/skills`, and `GEMINI.md` imports `AGENTS.md`.
