@@ -861,3 +861,31 @@ func TestAViewWithNothingToReadIsOneScreenWhereverItIsReachedFrom(t *testing.T) 
 		t.Fatalf("want one blank screen, got %d:\n%s", blank, m.Summary(true))
 	}
 }
+
+func TestARunAfterAFailedTapTriesItAgain(t *testing.T) {
+	f := shop()
+	f.fail["settings/wifi"] = true
+	f.fail["home/open_help"] = true
+	m, _ := crawl(t, f, Options{Back: true})
+	if a := actionOn(t, screenNamed(t, m, "Settings"), "Wi-Fi"); a.Status != StatusFailed {
+		t.Fatalf("first run: Wi-Fi %s", a.Status)
+	}
+	f.fail = map[string]bool{}
+	resume(t, f, m, Options{Back: true})
+	if a := actionOn(t, screenNamed(t, m, "Settings"), "Wi-Fi"); a.Status == StatusFailed {
+		t.Fatalf("the second run did not try Wi-Fi again: %s", a.Note)
+	}
+	screenNamed(t, m, "Help")
+}
+
+func TestARunAfterAScreenWasUnreachableExploresItAgain(t *testing.T) {
+	f := shop()
+	m, _ := crawl(t, f, Options{Back: true, MaxActions: 3})
+	settings := screenNamed(t, m, "Settings")
+	settings.Unreachable = "its path now ends on another screen"
+	resume(t, f, m, Options{Back: true})
+	if settings.Unreachable != "" || settings.Pending() != 0 {
+		t.Fatalf("Settings was not explored again: unreachable %q, %d pending", settings.Unreachable, settings.Pending())
+	}
+	screenNamed(t, m, "Account")
+}

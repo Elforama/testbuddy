@@ -729,7 +729,7 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 			c.say("%s: tap %q failed: %v", c.name(s), a.Label, firstLine(err.Error()))
 			continue
 		}
-		a.Status, a.To = StatusDone, t.ID
+		a.Status, a.To, a.Note = StatusDone, t.ID, ""
 		c.comeBack(ctx, s, t, len(a.Reach) == 0)
 		c.checkpoint()
 	}
@@ -906,8 +906,15 @@ func (c *Crawler) Crawl(ctx context.Context) error {
 		c.at, c.top = root, true
 		c.say("%s: the first screen, %d actions", c.name(root), root.Pending())
 	}
+	retried := false
 	for !c.over(ctx) {
 		s := c.next()
+		if s == nil && !retried {
+			retried = true
+			if m.retryFailed() > 0 {
+				continue
+			}
+		}
 		if s == nil {
 			break
 		}

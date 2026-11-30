@@ -17,7 +17,8 @@ import (
 
 const mapUsage = `tb map: learn an app's screens once, then find, reach and check them by name
 
-Map (drives the device; safe to stop and run again, it continues where it stopped):
+Map (drives the device; safe to stop and run again, it continues where it stopped and
+retries what failed):
   tb map [-d DEVICE] [--app ID] [options]
       --time 10m            stop after this long (also --max-depth N, --max-screens N, --max-actions N)
       --start-flow F.yaml   run this flow after launch (sign in) before mapping

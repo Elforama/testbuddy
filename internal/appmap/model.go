@@ -278,3 +278,20 @@ func (s *Screen) Pending() int {
 	}
 	return n
 }
+
+func (m *Map) retryFailed() int {
+	n := 0
+	for _, s := range m.Screens {
+		if s.Unreachable != "" {
+			s.Unreachable = ""
+			n++
+		}
+		for _, a := range s.Actions {
+			if a.Status == StatusFailed {
+				a.Status = StatusPending
+				n++
+			}
+		}
+	}
+	return n
+}
