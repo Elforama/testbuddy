@@ -889,3 +889,23 @@ func TestARunAfterAScreenWasUnreachableExploresItAgain(t *testing.T) {
 	}
 	screenNamed(t, m, "Account")
 }
+
+func TestSaveReplacesTheMapAndLeavesNoTempFile(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	dir := t.TempDir()
+	path := filepath.Join(dir, "map.json")
+	for i := 0; i < 2; i++ {
+		if err := m.Save(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
+		t.Fatalf("temp files left: %q", left)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o644 {
+		t.Fatalf("mode %v", info.Mode().Perm())
+	}
+}

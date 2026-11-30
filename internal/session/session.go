@@ -178,13 +178,14 @@ type Service struct {
 	dropped  map[string]*Dev
 	stopping bool
 	closed   map[string]string
+	mapping  map[string]bool
 
 	openDrv func(context.Context, device.Info) (driver.Driver, error)
 }
 
 func New() *Service {
 	return &Service{devs: map[string]*Dev{}, names: map[string]string{}, closing: map[string]*Dev{},
-		dropped: map[string]*Dev{}, closed: map[string]string{}, openDrv: connect.Open}
+		dropped: map[string]*Dev{}, closed: map[string]string{}, mapping: map[string]bool{}, openDrv: connect.Open}
 }
 
 func (s *Service) Register(srv *daemon.Server) {

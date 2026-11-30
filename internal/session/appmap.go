@@ -132,6 +132,20 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	}
 	path := mapPath(req.Cwd, a.File, app, platform)
 	dev := &mapDevice{d: d, cwd: req.Cwd, app: app}
+	if a.Mode == "crawl" {
+		s.mu.Lock()
+		busy := s.mapping[path]
+		s.mapping[path] = true
+		s.mu.Unlock()
+		if busy {
+			return fail(1, "%s is being mapped from another device: wait for that crawl, or pass --map FILE", path)
+		}
+		defer func() {
+			s.mu.Lock()
+			delete(s.mapping, path)
+			s.mu.Unlock()
+		}()
+	}
 
 	var m *appmap.Map
 	if !(a.Mode == "crawl" && a.Fresh) {

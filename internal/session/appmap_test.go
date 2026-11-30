@@ -85,3 +85,25 @@ func TestMapCommandsNeedAMapAndTheRightApp(t *testing.T) {
 		t.Fatalf("an unknown screen: exit %d %q", resp.Exit, resp.Text)
 	}
 }
+
+func TestASecondDeviceCannotMapIntoTheFileAnotherCrawlIsWriting(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	path := appmap.DefaultPath(dir, "com.app", "android")
+	s.mapping[path] = true
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir)
+	if resp.OK || !strings.Contains(resp.Text, "being mapped") {
+		t.Fatalf("a second crawl into %s: %v %s", path, resp.OK, resp.Text)
+	}
+	delete(s.mapping, path)
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir); !resp.OK {
+		t.Fatalf("once the first is done: %s", resp.Text)
+	}
+	if len(s.mapping) != 0 {
+		t.Fatalf("the crawl left %v marked", s.mapping)
+	}
+}
