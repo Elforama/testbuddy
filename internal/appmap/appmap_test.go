@@ -909,3 +909,35 @@ func TestSaveReplacesTheMapAndLeavesNoTempFile(t *testing.T) {
 		t.Fatalf("mode %v", info.Mode().Perm())
 	}
 }
+
+func TestDiffOfAMapWithRowsToDifferentScreensAgainstItselfIsEmpty(t *testing.T) {
+	f := newFakeApp()
+	home := []widget{title("Home")}
+	for i, name := range []string{"Inbox", "Outbox", "Archive", "Spam"} {
+		id := fmt.Sprintf("item_%d", i+1)
+		home = append(home, button(id, name))
+		f.screen(name, title(name), button("back", "Back"), label(strings.ToLower(name)+"_body", "Body of "+name))
+		f.link("home", id, name)
+		f.link(name, "back", "<back>")
+	}
+	f.screen("home", home...)
+	m, _ := crawl(t, f, Options{Back: true})
+	if !Diff(m, m).Empty() {
+		t.Fatalf("a map differs from itself:\n%s", Diff(m, m).Text())
+	}
+}
+
+func TestDiffKeepsARowWhenItsListGrows(t *testing.T) {
+	inbox := func(rows ...string) *Map {
+		m := New(fakePkg, "android", []string{"launchApp"})
+		home := &Screen{ID: "s1", Kind: KindScreen, Names: Names{Display: "Home"}}
+		for _, r := range rows {
+			home.Actions = append(home.Actions, &Action{Label: r, Kind: "Button", Feature: "rows:mail", Status: StatusPending})
+		}
+		m.Screens = []*Screen{home}
+		return m
+	}
+	if text := Diff(inbox("Inbox"), inbox("Inbox", "Spam")).Text(); strings.Contains(text, `- Button "Inbox"`) || !strings.Contains(text, `+ Button "Spam"`) {
+		t.Fatalf("diff of a list that grew:\n%s", text)
+	}
+}

@@ -47,11 +47,23 @@ func (d *DiffReport) Text() string {
 	return b.String()
 }
 
-func actionKey(a *Action) string {
-	if a.Feature != "" {
-		return a.Feature
+func actionKeys(old, new *Screen) func(*Action) string {
+	shared := map[string]bool{}
+	for _, s := range []*Screen{old, new} {
+		seen := map[string]bool{}
+		for _, a := range s.Actions {
+			if seen[a.Feature] || strings.HasPrefix(a.Feature, "rows:") {
+				shared[a.Feature] = true
+			}
+			seen[a.Feature] = true
+		}
 	}
-	return a.Kind + ":" + a.Label
+	return func(a *Action) string {
+		if a.Feature != "" && !shared[a.Feature] {
+			return a.Feature
+		}
+		return a.Feature + "|" + a.Kind + ":" + a.Label
+	}
 }
 
 func Diff(old, new *Map) *DiffReport {
@@ -96,14 +108,15 @@ func Diff(old, new *Map) *DiffReport {
 			continue
 		}
 		ch := ScreenChange{Screen: n.Names.Display}
+		key := actionKeys(o, n)
 		was := map[string]*Action{}
 		for _, a := range o.Actions {
-			was[actionKey(a)] = a
+			was[key(a)] = a
 		}
 		now := map[string]*Action{}
 		for _, a := range n.Actions {
-			now[actionKey(a)] = a
-			b, had := was[actionKey(a)]
+			now[key(a)] = a
+			b, had := was[key(a)]
 			if !had {
 				ch.Added = append(ch.Added, a.Kind+" "+quoted(a.Label))
 				continue
@@ -120,7 +133,7 @@ func Diff(old, new *Map) *DiffReport {
 			}
 		}
 		for _, a := range o.Actions {
-			if now[actionKey(a)] == nil {
+			if now[key(a)] == nil {
 				ch.Removed = append(ch.Removed, a.Kind+" "+quoted(a.Label))
 			}
 		}
