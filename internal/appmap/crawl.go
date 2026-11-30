@@ -776,6 +776,12 @@ func (c *Crawler) scan(ctx context.Context, s *Screen) {
 	for _, a := range s.Actions {
 		have[a.Selector] = true
 	}
+	parentHas := map[string]bool{}
+	if parent := c.Map.Screen(s.Parent); parent != nil {
+		for _, a := range parent.Actions {
+			parentHas[a.Selector] = true
+		}
+	}
 	added := 0
 	for i := 0; i < c.Opt.MaxScrolls && !c.over(ctx); i++ {
 		if err := c.Dev.Run(ctx, []string{"scroll"}); err != nil {
@@ -810,6 +816,9 @@ func (c *Crawler) scan(ctx context.Context, s *Screen) {
 			}
 			have[a.Selector] = true
 			a.Reach = []string{"scrollUntilVisible: {element: " + a.Selector + ", direction: DOWN}"}
+			if a.Status == StatusPending && parentHas[a.Selector] && !strings.Contains(a.Selector, "index:") {
+				a.Status = StatusInherited
+			}
 			s.Actions = append(s.Actions, a)
 			added++
 			fresh++

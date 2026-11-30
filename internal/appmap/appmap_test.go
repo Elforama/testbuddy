@@ -1028,3 +1028,17 @@ func TestCoverStaysOnAScreenAfterTappingItsField(t *testing.T) {
 		t.Fatalf("after the field, Back on the sign-in screen should still resolve: %+v", cov)
 	}
 }
+
+func TestAStateDoesNotTapAgainWhatItsScreenHasBelowTheFold(t *testing.T) {
+	f := shop()
+	help := []widget{title("Help"), button("back", "Back"), button("docs_link", "Open docs"), button("expand", "Show more"),
+		onPage(1, button("contact", "Contact us")), onPage(1, label("version", "Version 1"))}
+	f.screen("help", help...)
+	f.screen("help_more", append(append([]widget{}, help...), label("faq", "More answers"))...)
+	f.link("help", "expand", "help_more")
+	f.link("help_more", "contact", "contact")
+	m, _ := crawl(t, f, Options{Back: true})
+	if n := f.tapped("help_more/contact"); n != 0 {
+		t.Fatalf("the state tapped its screen's Contact us again %d times:\n%s", n, m.Summary(true))
+	}
+}
