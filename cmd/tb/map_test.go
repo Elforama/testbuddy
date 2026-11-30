@@ -141,3 +141,14 @@ func TestMapAliasAddsSeveralNamesThatShowLists(t *testing.T) {
 		t.Fatalf("after remove:\n%s", out)
 	}
 }
+
+func TestADeviceNamedBeforeTheCommandIsTakenAsIfAfterIt(t *testing.T) {
+	dir := t.TempDir()
+	writeMap(t, dir)
+	mapDir(t, dir)
+	var code int
+	out, _ := capture(t, func() { code = run([]string{"-d", "solo", "map", "show"}) })
+	if code != 0 || !strings.Contains(out, "s2   Settings") {
+		t.Fatalf("tb -d solo map show: exit %d\n%s", code, out)
+	}
+}

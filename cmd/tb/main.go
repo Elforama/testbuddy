@@ -111,6 +111,7 @@ Set up:
                                          doctor checks (tb init -h)
 
 -d takes a session name, serial/UDID or device name; TB_DEVICE is its default (not with -p).
+-d and -p may come before the command too: tb -d alice look.
 tb test and tb open need -p android|ios|web unless a device is named (-d, --device, TB_DEVICE)
 or the flows name it (url:, devices: roles; an --app URL for tb open).
 TB_SESSION_OWNER (one per agent) makes the sessions you open yours: other agents are refused.
@@ -122,11 +123,40 @@ Exit status: 0 ok, 1 a command or flow failed, 2 bad input.
 `
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Print(usage)
-		os.Exit(2)
+	os.Exit(run(os.Args[1:]))
+}
+
+var leadingFlags = map[string]bool{"-d": true, "--device": true, "-p": true, "--platform": true}
+
+func commandFirst(argv []string) []string {
+	var flags []string
+	for len(argv) > 0 {
+		name, _, inline := strings.Cut(argv[0], "=")
+		if !leadingFlags[name] {
+			break
+		}
+		n := 2
+		if inline {
+			n = 1
+		}
+		if len(argv) < n+1 {
+			break
+		}
+		flags, argv = append(flags, argv[:n]...), argv[n:]
 	}
-	cmd, rest := os.Args[1], os.Args[2:]
+	if len(flags) == 0 {
+		return argv
+	}
+	return append([]string{argv[0]}, append(flags, argv[1:]...)...)
+}
+
+func run(argv []string) int {
+	argv = commandFirst(argv)
+	if len(argv) < 1 {
+		fmt.Print(usage)
+		return 2
+	}
+	cmd, rest := argv[0], argv[1:]
 	var code int
 	switch cmd {
 	case "test":
@@ -145,14 +175,11 @@ func main() {
 			case "start":
 				rest = rest[1:]
 			case "stop":
-				code = agentCall("close", rest[1:], nil)
-				os.Exit(code)
+				return agentCall("close", rest[1:], nil)
 			case "save":
-				code = cmdSave(rest[1:])
-				os.Exit(code)
+				return cmdSave(rest[1:])
 			case "log":
-				code = agentCall("log", rest[1:], nil)
-				os.Exit(code)
+				return agentCall("log", rest[1:], nil)
 			}
 		}
 		code = agentCall("open", rest, []flagSpec{{[]string{"name", "n"}, textFlag}, {[]string{"app", "a"}, textFlag},
@@ -211,7 +238,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", cmd, usage)
 		code = 2
 	}
-	os.Exit(code)
+	return code
 }
 
 const checkUsage = `tb check: check flows without a device
