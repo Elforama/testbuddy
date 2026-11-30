@@ -92,6 +92,23 @@ Explore an app:
                                   On a device you hold in an open session they run in that session (it stays
                                   open); a browser needs it: -d NAME --from 1 runs the whole flow there
 
+Know the app by its screens (tb map -h):
+- tb map [-d alice] [--app APP_ID] [--time 10m]   crawl the app once: every screen, the taps
+                                  between them, a name and an anchor element for each; saved in
+                                  .tb/map/. Labels that start with delete, pay, send, sign out ... are
+                                  not tapped (--allow RE). Stop and rerun: it continues
+- tb map show [SCREEN] [--edges]  the screens, one line each (id, name, aka aliases); or one screen
+                                  with its actions. Read it first and name screens by its ids or names
+- tb map alias <NAME>[, NAME...] --screen SCREEN   other names for a screen, e.g. the words of your
+                                  task; show lists them, later lookups find them (--remove)
+- tb map find <words>             screens by any of their names, or by an element they hold
+- tb map path <SCREEN> [-o f.yaml]   a flow from launch to the screen, asserting each screen on the way
+- tb map leads <ACTION> --on SCREEN --to SCREEN [--run]   "does this button lead there?": the map's
+                                  answer and the flow that proves it; --run runs it on the device
+- tb map where | tb map go <SCREEN>   the screen the device is on / take the device to a screen
+- tb map check                    walk every mapped link again; lists what changed (exit 1)
+                                  A name that fits several screens lists them and exits 2: pick one.
+
 Run tests:
 - tb test flows/ -p android       run YAML flows; Maestro flows run unchanged (tb test -h); -p or a device is required
 - tb test flows/ -p ios --json    machine-readable results: each flow's status, seconds and error; a

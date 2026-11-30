@@ -1,0 +1,143 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/elforama/testbuddy/internal/appmap"
+)
+
+func writeMap(t *testing.T, dir string) string {
+	t.Helper()
+	m := appmap.New("com.example.shop", "android", []string{"launchApp"})
+	home := &appmap.Screen{ID: "s1", Kind: appmap.KindScreen, Core: []string{"#open_settings"}, Heading: "Shop",
+		Names:    appmap.Names{Title: "Shop"},
+		Elements: []appmap.Element{{Kind: "Button", Label: "Settings", ID: "open_settings", Feature: "#open_settings", Tappable: true, Check: `{id: "open_settings"}`}},
+		Actions:  []*appmap.Action{{Label: "Settings", Kind: "Button", ID: "open_settings", Selector: `{id: "open_settings"}`, Status: appmap.StatusDone, To: "s2"}}}
+	settings := &appmap.Screen{ID: "s2", Kind: appmap.KindScreen, Core: []string{"#wifi"}, Heading: "Settings", Depth: 1,
+		Names:    appmap.Names{Title: "Settings"},
+		Path:     []string{`tapOn: {id: "open_settings"}`},
+		Elements: []appmap.Element{{Kind: "Switch", Label: "Wi-Fi", ID: "wifi", Feature: "#wifi", Tappable: true, Check: `{id: "wifi"}`}},
+		Actions:  []*appmap.Action{{Label: "Wi-Fi", Kind: "Switch", ID: "wifi", Selector: `{id: "wifi"}`, Status: appmap.StatusDone, To: "s2"}}}
+	m.Screens = []*appmap.Screen{home, settings}
+	m.Edges = []*appmap.Edge{{From: "s1", To: "s2", Steps: []string{`tapOn: {id: "open_settings"}`}, Label: "Settings", Kind: "tap"}}
+	m.Finish()
+	path := appmap.DefaultPath(dir, m.App, m.Platform)
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func mapDir(t *testing.T, dir string) {
+	t.Helper()
+	old, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(old) })
+}
+
+func TestMapPathWritesAFlowToTheNamedScreen(t *testing.T) {
+	dir := t.TempDir()
+	writeMap(t, dir)
+	mapDir(t, dir)
+	out := filepath.Join(dir, "flows", "settings.yaml")
+	if code := cmdMap([]string{"path", "the settings screen", "-o", out}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "appId: com.example.shop\nname: \"Reach Settings\"\n---\n- launchApp\n- assertVisible: {id: \"open_settings\"}\n- tapOn: {id: \"open_settings\"}\n- assertVisible: {id: \"wifi\"}\n"
+	if string(data) != want {
+		t.Fatalf("flow:\n%s\nwant:\n%s", data, want)
+	}
+}
+
+func TestMapLeadsAnswersFromTheMapAndExitsOneWhenItDoesNot(t *testing.T) {
+	dir := t.TempDir()
+	writeMap(t, dir)
+	mapDir(t, dir)
+	if code := cmdMap([]string{"leads", "Settings", "--to", "Settings", "--on", "Shop"}); code != 0 {
+		t.Fatalf("Settings on Shop leads to Settings: exit %d", code)
+	}
+	if code := cmdMap([]string{"leads", "Wi-Fi", "--to", "Shop", "--on", "Settings"}); code != 1 {
+		t.Fatalf("Wi-Fi does not lead to Shop: exit %d, want 1", code)
+	}
+	if code := cmdMap([]string{"leads", "Checkout", "--to", "Shop"}); code != 2 {
+		t.Fatalf("no action called Checkout: exit %d, want 2", code)
+	}
+}
+
+func TestMapNameIsSavedAndFindsTheScreen(t *testing.T) {
+	dir := t.TempDir()
+	path := writeMap(t, dir)
+	mapDir(t, dir)
+	if code := cmdMap([]string{"name", "Preferences", "--screen", "s2"}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := m.Resolve("preferences")
+	if err != nil || s.ID != "s2" || s.Names.Display != "Preferences" {
+		t.Fatalf("Resolve(preferences) = %+v, %v", s, err)
+	}
+	if code := cmdMap([]string{"show", "nowhere"}); code != 2 {
+		t.Fatalf("an unknown screen: exit %d, want 2", code)
+	}
+}
+
+func TestMapWithoutAMapSaysToRunItFirst(t *testing.T) {
+	mapDir(t, t.TempDir())
+	if code := cmdMap([]string{"show"}); code != 2 {
+		t.Fatalf("exit %d, want 2", code)
+	}
+}
+
+func TestSplitWordsKeepsQuotedNamesWhole(t *testing.T) {
+	got, err := splitWords(`leads Save --on 'Edit form' --to "Home screen" --run`)
+	want := []string{"leads", "Save", "--on", "Edit form", "--to", "Home screen", "--run"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if _, err := splitWords(`find 'open`); err == nil || !strings.Contains(err.Error(), "unclosed") {
+		t.Fatalf("an unclosed quote: %v", err)
+	}
+}
+
+func TestMapAliasAddsSeveralNamesThatShowLists(t *testing.T) {
+	dir := t.TempDir()
+	path := writeMap(t, dir)
+	mapDir(t, dir)
+	if code := cmdMap([]string{"alias", "preferences,", "app", "options", "--screen", "Settings"}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := m.Resolve("app options"); err != nil || s.ID != "s2" || s.Names.Display != "Settings" {
+		t.Fatalf("Resolve(app options) = %+v, %v", s, err)
+	}
+	out, _ := capture(t, func() { cmdMap([]string{"show"}) })
+	if !strings.Contains(out, "s2   Settings  aka preferences, app options\n") {
+		t.Fatalf("show does not list the aliases:\n%s", out)
+	}
+	if code := cmdMap([]string{"alias", "Shop", "--screen", "s2"}); code != 2 {
+		t.Fatalf("an alias another screen is called: exit %d, want 2", code)
+	}
+	if code := cmdMap([]string{"alias", "preferences", "--remove", "--screen", "s2"}); code != 0 {
+		t.Fatalf("remove: exit %d", code)
+	}
+	out, _ = capture(t, func() { cmdMap([]string{"show"}) })
+	if !strings.Contains(out, "s2   Settings  aka app options\n") {
+		t.Fatalf("after remove:\n%s", out)
+	}
+}

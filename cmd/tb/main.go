@@ -95,6 +95,9 @@ Drive a device (for AI agents and people; the device stays connected between cal
   tb release [-d DEVICE | all] [-p ios] [--force]  free devices for other test tools: stop tb's agents
                                          (other agents' sessions only with --force)
   tb hierarchy [-d DEVICE] [--json]      the screen as an outline (--json: every raw node)
+  tb map [-d DEVICE] [--app ID]          learn the app's screens and the taps between them,
+                                         then reach, check and assert them by name
+                                         (tb map -h: show, find, path, leads, where, go, check)
   tb mcp                                 serve the same as MCP tools over stdio
   tb agent-guide                         portable CLI instructions for coding agents
   tb daemon stop                         stop the background process
@@ -188,6 +191,8 @@ func main() {
 		code = agentCall("clear", rest, nil)
 	case "hierarchy":
 		code = cmdHierarchy(rest)
+	case "map":
+		code = cmdMap(rest)
 	case "mcp":
 		code = cmdMCP(rest)
 	case "daemon":

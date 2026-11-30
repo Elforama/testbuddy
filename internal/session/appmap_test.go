@@ -1,0 +1,87 @@
+package session
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/elforama/testbuddy/internal/appmap"
+	"github.com/elforama/testbuddy/internal/device"
+)
+
+func quietMapSleep(t *testing.T) {
+	t.Helper()
+	old := mapSleep
+	mapSleep = func(context.Context, time.Duration) {}
+	t.Cleanup(func() { mapSleep = old })
+}
+
+func mapSettingsScreen() []item {
+	return []item{label("Settings", 60), {text: "Wi-Fi", class: "android.widget.Button", id: "com.app:id/wifi", top: 200},
+		{text: "Delete account", class: "android.widget.Button", id: "com.app:id/delete_account", top: 320}}
+}
+
+func TestMapCrawlSavesTheScreenAndWhereFindsIt(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir)
+	if !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	path := appmap.DefaultPath(dir, "com.app", "android")
+	if !strings.Contains(resp.Text, "saved "+path) {
+		t.Fatalf("crawl output:\n%s", resp.Text)
+	}
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Screens) != 1 || m.Screens[0].Names.Display != "Settings" {
+		t.Fatalf("map:\n%s", m.Summary(true))
+	}
+	status := map[string]string{}
+	for _, a := range m.Screens[0].Actions {
+		status[a.Label] = a.Status
+	}
+	if status["Wi-Fi"] != appmap.StatusDone || status["Delete account"] != appmap.StatusDenied {
+		t.Fatalf("actions: %v", status)
+	}
+	if len(f.taps) != 1 {
+		t.Fatalf("taps on the device: %v, want Wi-Fi alone", f.taps)
+	}
+	resp, _ = call(t, s.appMap, map[string]any{"mode": "where", "app": "com.app"}, dir)
+	var place appmap.Place
+	if err := json.Unmarshal(resp.JSON, &place); err != nil || !place.Known || place.Screen != "Settings" {
+		t.Fatalf("where: %s %v", resp.Text, err)
+	}
+}
+
+func TestMapCommandsNeedAMapAndTheRightApp(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "where", "app": "com.app"}, dir)
+	if resp.Exit != 2 || !strings.Contains(resp.Text, "run tb map first") {
+		t.Fatalf("where without a map: exit %d %q", resp.Exit, resp.Text)
+	}
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir)
+	file := filepath.Join(".tb", "map", "com.app-android.json")
+	resp, _ = call(t, s.appMap, map[string]any{"mode": "where", "app": "com.other", "file": file}, dir)
+	if resp.Exit != 2 || !strings.Contains(resp.Text, "maps com.app on android, not com.other") {
+		t.Fatalf("another app's map: exit %d %q", resp.Exit, resp.Text)
+	}
+	resp, _ = call(t, s.appMap, map[string]any{"mode": "go", "app": "com.app", "screen": "checkout"}, dir)
+	if resp.Exit != 2 || !strings.Contains(resp.Text, `no screen called "checkout"`) {
+		t.Fatalf("an unknown screen: exit %d %q", resp.Exit, resp.Text)
+	}
+}
