@@ -36,7 +36,13 @@ type Options struct {
 	Sleep      func(context.Context, time.Duration)
 }
 
-var DefaultDeny = regexp.MustCompile(`(?i)^\W*(delete|remove|erase|pay|buy|purchase|place order|order now|send|sign ?out|log ?out|reset|unsubscribe|deactivate|close account|uninstall|clear all|clear data|wipe)\b`)
+const denyWords = `delete|remove|erase|pay|buy|purchase|place order|order now|send|sign ?out|log ?out|reset|unsubscribe|deactivate|close account|uninstall|clear all|clear data|wipe`
+
+var DefaultDeny = regexp.MustCompile(`(?i)^\W*(` + denyWords + `)\b`)
+
+var shortDeny = regexp.MustCompile(`(?i)\b(` + denyWords + `)\b`)
+
+var hasLetter = regexp.MustCompile(`\pL`)
 
 var backLike = regexp.MustCompile(`(?i)^(back|backbutton|header[-_ ]?back|nav[-_ ]?back|navigate up|close|dismiss|cancel)$`)
 
@@ -194,11 +200,18 @@ func (c *Crawler) after(ctx context.Context, from *Screen) (*look.Listing, *View
 	return l, v, nil
 }
 
-func (c *Crawler) denied(label string) bool {
-	if c.Opt.Allow != nil && c.Opt.Allow.MatchString(label) {
+var idWordEdge = regexp.MustCompile(`([a-z0-9])([A-Z])|[_\-.]+`)
+
+func (c *Crawler) denied(label, id string) bool {
+	text := label
+	if !hasLetter.MatchString(label) {
+		text = idWordEdge.ReplaceAllString(id, "$1 $2")
+	}
+	if text == "" || (c.Opt.Allow != nil && (c.Opt.Allow.MatchString(label) || c.Opt.Allow.MatchString(text))) {
 		return false
 	}
-	return c.Opt.Deny.MatchString(label)
+	short := c.Opt.Deny == DefaultDeny && len(strings.Fields(text)) <= 4 && shortDeny.MatchString(text)
+	return short || c.Opt.Deny.MatchString(text)
 }
 
 func (c *Crawler) parts(l *look.Listing, v *View) ([]Element, []*Action) {
@@ -241,12 +254,12 @@ func (c *Crawler) parts(l *look.Listing, v *View) ([]Element, []*Action) {
 		switch {
 		case field:
 			a.Status = StatusInput
+		case c.denied(e.Label, el.ID):
+			a.Status = StatusDenied
 		case disabled:
 			a.Status = StatusDisabled
 		case strings.Contains(a.Selector, "point:"):
 			a.Status = StatusNoTarget
-		case c.denied(label):
-			a.Status = StatusDenied
 		}
 		acts = append(acts, a)
 	}

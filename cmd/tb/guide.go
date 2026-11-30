@@ -95,7 +95,7 @@ Explore an app:
 Know the app by its screens (tb map -h):
 - tb map [-d alice] [--app APP_ID] [--time 10m]   crawl the app once: every screen, the taps
                                   between them, a name and an anchor element for each; saved in
-                                  .tb/map/. Labels that start with delete, pay, send, sign out ... are
+                                  .tb/map/. Labels with delete, pay, send, sign out ... are
                                   not tapped (--allow RE). Stop and rerun: it continues
 - tb map show [SCREEN] [--edges]  the screens, one line each (id, name, aka aliases); or one screen
                                   with its actions. Read it first and name screens by its ids or names

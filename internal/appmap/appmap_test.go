@@ -718,3 +718,32 @@ func TestANameThatFitsNoScreenListsCandidatesAndHowToAliasOne(t *testing.T) {
 		t.Fatalf("a miss has no candidates: %v", err)
 	}
 }
+
+func TestDenyRulesCatchDestructiveButtonsByAnyWordOrIdAndWhileDisabled(t *testing.T) {
+	f := shop()
+	f.screen("account", title("Account"), button("back", "Back"), label("plan", "Plan: Free"),
+		plainButton("Yes, delete"), button("btn_delete", "🗑"), button("removeItem", ""),
+		button("reset_password", "Forgot password?"), plainButton("Can you send me the file today?"),
+		field("card", "Card number"), widget{id: "pay", text: "Pay now", tap: true, off: true})
+	f.link("account", "pay", "home")
+	m, _ := crawl(t, f, Options{Back: true, Deny: DefaultDeny, Inputs: AutoInputs()})
+	account := screenNamed(t, m, "Account")
+	for _, label := range []string{"Yes, delete", "🗑", "#removeItem", "Pay now"} {
+		if a := actionOn(t, account, label); a.Status != StatusDenied {
+			t.Errorf("%s: status %s, want denied", label, a.Status)
+		}
+	}
+	for _, key := range []string{"account/btn_delete", "account/removeItem", "account/pay"} {
+		if n := f.tapped(key); n != 0 {
+			t.Errorf("%s tapped %d times", key, n)
+		}
+	}
+	if n := f.tapped("account/Yes, delete"); n != 0 {
+		t.Errorf("Yes, delete tapped %d times", n)
+	}
+	for _, label := range []string{"Forgot password?", "Can you send me the file today?"} {
+		if a := actionOn(t, account, label); a.Status == StatusDenied {
+			t.Errorf("%s was denied: it names where it goes, or is a long text", label)
+		}
+	}
+}

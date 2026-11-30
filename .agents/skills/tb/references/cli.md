@@ -303,8 +303,10 @@ screens prints the candidates and exits 2; nothing is guessed.
 by id where there is one. The flows `path` and `leads` write assert it after each step, so a
 flow that lands on the wrong screen fails there.
 
-**What the crawl does not tap.** Labels that start with delete, remove, pay, buy, send, sign
-out, reset and the like (`--deny RE` replaces the list; `--allow RE` lets labels through),
+**What the crawl does not tap.** A label that starts with delete, remove, pay, buy, send,
+sign out, reset and the like, or a label of four words or fewer with such a word anywhere
+("Yes, delete"), even while it is disabled; an icon with no words is judged by its id, read as
+words (`btn_delete`); `--deny RE` replaces the list, `--allow RE` lets them through. Also
 disabled controls, and elements only a screen point can reach. Rows of a list are tapped
 until three in a row lead to the same screen; the rest are marked `sampled`. A link that
 leaves the app is recorded and not followed. Map a debug build or a test account: the crawl

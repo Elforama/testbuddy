@@ -24,9 +24,10 @@ Map (drives the device; safe to stop and run again, it continues where it stoppe
       --clear-state         launch with cleared app data each time it returns to the start
       --inputs FILE|auto    fill fields so forms can be passed: a YAML map of field pattern
                             (id, hint or label) to value, or "auto" for placeholder values
-      --deny RE, --allow RE actions never tapped / tapped anyway, by label. By default labels
-                            that start with delete, remove, pay, buy, send, sign out, reset
-                            and the like are not tapped
+      --deny RE, --allow RE actions never tapped / tapped anyway, by label (by id for an icon
+                            with no words). By default a label that starts with delete,
+                            remove, pay, buy, send, sign out, reset or the like, or a short one
+                            with that word anywhere ("Yes, delete"), is not tapped, even disabled
       --shots DIR           save a screenshot of each new screen there, named by screen id
       --fresh               start a new map instead of continuing the saved one
       --map FILE            the map file (default .tb/map/<app>-<platform>.json)
