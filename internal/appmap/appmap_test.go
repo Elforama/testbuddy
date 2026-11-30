@@ -956,3 +956,16 @@ func TestATapThatNavigatesLateIsRecordedWhereItLeads(t *testing.T) {
 		}
 	}
 }
+
+func TestALaunchThatLandsOnAnotherScreenDoesNotChangeTheExpectedOne(t *testing.T) {
+	f := shop()
+	m, c := crawl(t, f, Options{Back: true})
+	settings := screenNamed(t, m, "Settings")
+	core := strings.Join(settings.Core, ",")
+	f.screen("settings", title("Session expired"), button("back", "Back"), button("wifi", "Wi-Fi"),
+		button("open_account", "Account"), button("sign_again", "Sign in again"))
+	err := c.GoTo(context.Background(), settings)
+	if got := strings.Join(settings.Core, ","); got != core || len(settings.Extra) != 0 {
+		t.Fatalf("arriving on another screen changed Settings: core %s -> %s, extra %q (err %v)", core, got, settings.Extra, err)
+	}
+}
