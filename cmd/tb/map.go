@@ -250,8 +250,15 @@ func mapOnDevice(mode string, a *args) int {
 func mapShow(a *args, file string, m *appmap.Map) int {
 	if a.flag("html") {
 		out := strings.TrimSuffix(file, ".json") + ".html"
+		if o := a.str("output"); o != "" {
+			out = o
+		}
 		if len(a.pos) > 0 {
 			out = a.pos[0]
+			if len(a.pos) > 1 || !strings.HasSuffix(strings.ToLower(out), ".html") {
+				fmt.Fprintf(os.Stderr, "--html writes the whole map to a page: give a FILE ending in .html, not %q (tb map show SCREEN without --html shows one screen)\n", strings.Join(a.pos, " "))
+				return 2
+			}
 		}
 		if err := os.WriteFile(out, []byte(m.HTML()), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -546,10 +553,6 @@ func mapLeads(a *args, m *appmap.Map) int {
 	if err != nil {
 		return mapFail(err)
 	}
-	if to.Anchor == "" {
-		fmt.Fprintf(os.Stderr, "%q has nothing on it that tells it apart from other screens, so a flow cannot assert it\n", to.Names.Display)
-		return 1
-	}
 	steps := m.Steps(lead)
 	for _, r := range act.Reach {
 		steps = append(steps, appmap.FlowStep{Text: r})
@@ -562,7 +565,9 @@ func mapLeads(a *args, m *appmap.Map) int {
 	for _, s := range steps {
 		b.WriteString("- " + s.Text + "\n")
 	}
-	res.Flow = a.str("output")
+	if to.Anchor != "" {
+		res.Flow = a.str("output")
+	}
 	if a.flag("json") && !a.flag("run") {
 		printJSON(res)
 	} else if !a.flag("json") {
@@ -571,6 +576,13 @@ func mapLeads(a *args, m *appmap.Map) int {
 			verdict = "yes"
 		}
 		fmt.Printf("%s: %q on %q: %s\n", verdict, act.Label, on.Names.Display, res.MapSays)
+	}
+	if to.Anchor == "" {
+		fmt.Fprintf(os.Stderr, "%q has nothing on it that tells it apart from other screens, so no flow can assert it\n", to.Names.Display)
+		if res.Leads && !a.flag("run") && a.str("output") == "" {
+			return 0
+		}
+		return 1
 	}
 	code := emitFlow(a, m, name, b.String(), steps)
 	if code != 0 {

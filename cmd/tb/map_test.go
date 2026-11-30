@@ -168,3 +168,37 @@ func TestALeadingDeviceGoesAfterTheSubcommandToo(t *testing.T) {
 		}
 	}
 }
+
+func TestMapShowHTMLDoesNotWriteAScreenNameAsAFile(t *testing.T) {
+	dir := t.TempDir()
+	writeMap(t, dir)
+	mapDir(t, dir)
+	if code := cmdMap([]string{"show", "Settings", "--html"}); code != 2 {
+		t.Fatalf("show Settings --html: exit %d, want 2", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Settings")); err == nil {
+		t.Fatal("wrote the page to a file named Settings")
+	}
+	if code := cmdMap([]string{"show", "--html", "page.html"}); code != 0 {
+		t.Fatalf("show --html page.html: exit %d", code)
+	}
+}
+
+func TestMapLeadsGivesItsVerdictForAScreenWithNoAnchor(t *testing.T) {
+	dir := t.TempDir()
+	path := writeMap(t, dir)
+	mapDir(t, dir)
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Screen("s2").Anchor = ""
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	var code int
+	out, _ := capture(t, func() { code = cmdMap([]string{"leads", "Settings", "--to", "s2"}) })
+	if code != 0 || !strings.Contains(out, `yes: "Settings" on "Shop": it leads to "Settings"`) {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+}
