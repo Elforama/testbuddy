@@ -580,7 +580,7 @@ the agents look for it, for every project of this user:
 
 Run it again after updating tb: it replaces the folder with the new version's skill. It
 replaces only a folder it wrote (it leaves a `.tb-skill` file there), so a `tb` skill of your
-own, or this repository's `.agents/skills/tb`, is left as it is.
+own, or this repository's `.agents/skills/tb`, is left as it is, and so is a link.
 `tb skill install --project` writes `.agents/skills/tb` and `.claude/skills/tb` under the
 current folder instead, to commit with a project so everyone on it gets the skill. In this
 repository the skill is already in `.agents/skills`, and `GEMINI.md` imports `AGENTS.md`.

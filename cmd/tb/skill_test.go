@@ -288,3 +288,52 @@ func TestInitFailsWhenASkillFolderIsRefused(t *testing.T) {
 		t.Errorf("exit %d, want 1", code)
 	}
 }
+
+type brokenSkill struct{ fs.FS }
+
+func (b brokenSkill) Open(name string) (fs.File, error) {
+	if name == "references/cli.md" {
+		return nil, fs.ErrPermission
+	}
+	return b.FS.Open(name)
+}
+
+func TestSkillInstallRecoversFromAFailedCopy(t *testing.T) {
+	home := t.TempDir()
+	var b bytes.Buffer
+	if code := installSkills(brokenSkill{fakeSkill}, skillPlaces(home, "~", false), false, &b); code != 1 {
+		t.Fatalf("exit %d, want 1 for the failed copy\n%s", code, b.String())
+	}
+	if out, code := runSkillInstall(t, home, false, false); code != 0 {
+		t.Errorf("the next install refused the half-written folder: exit %d\n%s", code, out)
+	}
+}
+
+func TestSkillInstallKeepsALinkedFolder(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	os.MkdirAll(filepath.Join(dir, ".claude", "skills"), 0o755)
+	if err := os.Symlink(filepath.Join("..", "..", ".agents", "skills", "tb"), filepath.Join(dir, ".claude", "skills", "tb")); err != nil {
+		t.Skip(err)
+	}
+	var b bytes.Buffer
+	for range 2 {
+		b.Reset()
+		if code := runSkill([]string{"install", "--project"}, skillEnv{home: t.TempDir(), lookPath: noClaude, src: fakeSkill}, &b, &b); code != 0 {
+			t.Fatalf("exit %d\n%s", code, b.String())
+		}
+	}
+	wantLines(t, b.String(), "kept .claude/skills/tb: a link, left as it is")
+	if fi, err := os.Lstat(filepath.Join(dir, ".claude", "skills", "tb")); err != nil || fi.Mode()&fs.ModeSymlink == 0 {
+		t.Errorf("the link was replaced: %v", err)
+	}
+}
+
+func TestInitSaysOnceThatThePluginHasTB(t *testing.T) {
+	f := newFakeInit(t, "claude")
+	installPlugin(t, f.env.home)
+	out, _ := f.init(true)
+	if n := strings.Count(out, "skipped Claude Code"); n != 1 {
+		t.Errorf("%d skipped Claude Code lines, want 1:\n%s", n, out)
+	}
+}

@@ -23,7 +23,8 @@ Writes the tb skill (SKILL.md and references/, as of this tb's version) to:
 
 Run it again after updating tb: it replaces the folder with this tb's copy. It replaces only
 a folder it wrote (it leaves a .tb-skill file there): a tb folder of your own, or tb's
-source folder in a TestBuddy checkout, is left as it is (exit 1). tb init runs it too.
+source folder in a TestBuddy checkout, is left as it is (exit 1), and a link is kept as it is.
+tb init runs it too.
 
   --project   write .agents/skills/tb and .claude/skills/tb under the current folder instead,
               to commit with the project
@@ -82,6 +83,11 @@ func wroteSkill(dir string) bool {
 	return err == nil
 }
 
+func isLink(dir string) bool {
+	fi, err := os.Lstat(dir)
+	return err == nil && fi.Mode()&fs.ModeSymlink != 0
+}
+
 func holdsOtherSkill(dir string) bool {
 	_, err := os.Lstat(dir)
 	return err == nil && !wroteSkill(dir)
@@ -93,8 +99,7 @@ func dropClaudeCopy(home string, dryRun bool, w io.Writer) int {
 	}
 	dir := filepath.Join(home, ".claude", "skills", "tb")
 	switch {
-	case !wroteSkill(dir):
-		fmt.Fprintln(w, "skipped Claude Code: its test-buddy plugin has the skill")
+	case isLink(dir) || !wroteSkill(dir):
 	case dryRun:
 		fmt.Fprintln(w, "would remove ~/.claude/skills/tb: Claude Code's test-buddy plugin has the skill")
 	default:
@@ -116,20 +121,22 @@ func writeSkill(src fs.FS, dir string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-		return err
-	}
-	if err := os.CopyFS(dir, src); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	note := "written by tb skill install (tb " + version + "); tb replaces this folder\n"
-	return os.WriteFile(filepath.Join(dir, skillMarker), []byte(note), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, skillMarker), []byte(note), 0o644); err != nil {
+		return err
+	}
+	return os.CopyFS(dir, src)
 }
 
 func installSkills(src fs.FS, places []skillPlace, dryRun bool, w io.Writer) int {
 	code := 0
 	for _, p := range places {
 		switch {
+		case isLink(p.dir):
+			fmt.Fprintf(w, "kept %s: a link, left as it is\n", p.shown)
 		case holdsOtherSkill(p.dir):
 			fmt.Fprintf(w, "failed %s: tb skill install did not write it (your own copy, or tb's source?), left as it is: remove it to install\n", p.shown)
 			code = 1
@@ -170,6 +177,9 @@ func runSkill(argv []string, e skillEnv, w, errw io.Writer) int {
 		return 0
 	}
 	if !a.flag("project") {
+		if claudeHasPlugin(e.home) {
+			fmt.Fprintln(w, "skipped Claude Code: its test-buddy plugin has the skill")
+		}
 		return installForHome(e.src, e.home, e.lookPath, a.flag("dry-run"), w)
 	}
 	dir, err := os.Getwd()

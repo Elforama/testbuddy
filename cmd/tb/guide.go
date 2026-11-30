@@ -11,7 +11,8 @@ Set up:
 - tb doctor [--json]              what is ready and what to fix: "ok ..." or "problem ...: <fix>" per
                                   check (adb, devices, Xcode, simulators, Chrome, the daemon); changes no device
 - tb init [--dry-run]             registers tb's MCP server with Claude Code, Codex and Gemini CLI
-                                  where installed; --dry-run prints the commands and changes nothing
+                                  where installed and writes tb's agent skill; --dry-run prints what
+                                  it would do and changes nothing
 - tb skill install [--project]    writes this skill for Codex, Gemini CLI, GitHub Copilot, Cursor and Claude Code
 
 Explore an app:
