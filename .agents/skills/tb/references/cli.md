@@ -277,7 +277,7 @@ screens are found, reached and asserted by name, without exploring again.
 
 | Command | What it does |
 |---|---|
-| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues. `--fresh` starts over. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something appears. |
+| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues. `--fresh` starts over. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something can be tapped. |
 | `tb map show [SCREEN] [--edges] [--html [FILE]] [--json]` | The screens, one line each (`--edges`: with where each action leads); one screen with its names, anchor, path, actions and listing; or the whole map as a page. |
 | `tb map find <words>` | Screens by any of their names, or by an element they hold ("add to cart"), best first. |
 | `tb map name <NAME> --screen SCREEN` | Give a screen a name of your own. It becomes the display name and is kept across crawls. |
