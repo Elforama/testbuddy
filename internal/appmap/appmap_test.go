@@ -1102,3 +1102,18 @@ func TestNamesMatchWithOrWithoutTheirSpaces(t *testing.T) {
 		t.Fatal("an alias shaped like a screen id was taken; a later crawl's s40 would shadow it")
 	}
 }
+
+func TestAutoInputsMatchWholeWordsOfAField(t *testing.T) {
+	in := AutoInputs()
+	cases := map[string]string{
+		"shipping_address": "test", "message": "test", "hotel_name": "Test User", "last_update": "test",
+		"pin": "Test-1234", "userEmail": "tester@example.com", "phone_tel": "5550100", "birth_date": "2026-01-15",
+		"edtemail": "tester@example.com", "txtpassword": "Test-1234", "phonenumber": "5550100", "zipcode": "94103",
+		"postcode": "94103", "pin_code": "94103", "otpcode": "42", "passcode": "Test-1234",
+	}
+	for id, want := range cases {
+		if got, _ := in.For(&Action{ID: id}); got != want {
+			t.Errorf("%s: %q, want %q", id, got, want)
+		}
+	}
+}
