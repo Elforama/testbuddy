@@ -329,10 +329,13 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 	if m.isExternal(l) {
 		return c.recordExternal(l, from.Depth+1), false
 	}
+	if from.Kind == KindScreen && from.Names.Via != "" && from.Names.Via == a.Label && retitled(from, v) && m.Score(from, v.Features) >= SameScreen {
+		from.TitleVaries = true
+		return from, false
+	}
 	got := m.Match(v)
-	if x := got.Screen; x != nil && got.Score >= SameScreen && x != from && x.Kind == KindScreen && !x.TitleVaries &&
-		x.Heading != "" && v.Title != "" && norm(x.Heading) != norm(v.Title) && !c.leadsTo(from, a, x) {
-		if sampleKey(a) == "" || x.TitleMatters || !c.rowsAgree(from, a, x) {
+	if x := got.Screen; x != nil && got.Score >= SameScreen && x.Kind == KindScreen && retitled(x, v) && !c.leadsTo(from, a, x) {
+		if sampleKey(a) == "" || x == from || x.TitleMatters || !c.rowsAgree(from, a, x) {
 			x.TitleMatters = true
 			got = m.Match(v)
 		} else {
@@ -344,7 +347,7 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 	}
 	kind, parent := KindScreen, (*Screen)(nil)
 	switch {
-	case m.partOf(from, v.Features) || v.Modal:
+	case v.Modal || (m.partOf(from, v.Features) && !retitled(from, v)):
 		parent = from
 	case got.Screen != nil && got.Screen.Kind != KindExternal && !got.Screen.TitleMatters && m.partOf(got.Screen, v.Features) &&
 		got.Screen.Heading != "" && norm(got.Screen.Heading) == norm(v.Title):
@@ -365,6 +368,10 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 		s.TitleMatters = true
 	}
 	return s, true
+}
+
+func retitled(s *Screen, v *View) bool {
+	return !s.TitleVaries && s.Heading != "" && v.Title != "" && norm(s.Heading) != norm(v.Title)
 }
 
 func (c *Crawler) rowsAgree(from *Screen, a *Action, to *Screen) bool {

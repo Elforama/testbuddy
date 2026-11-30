@@ -2,6 +2,7 @@ package appmap
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -745,5 +746,73 @@ func TestDenyRulesCatchDestructiveButtonsByAnyWordOrIdAndWhileDisabled(t *testin
 		if a := actionOn(t, account, label); a.Status == StatusDenied {
 			t.Errorf("%s was denied: it names where it goes, or is a long text", label)
 		}
+	}
+}
+
+func TestATabThatShowsOnlyTheSharedTabBarIsItsOwnScreen(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Shop"), button("tab_home", "Home"), button("tab_saved", "Saved"), button("tab_you", "You"),
+		button("open_catalog", "Catalog"), button("open_help", "Help"), button("open_deals", "Deals"))
+	f.screen("saved", title("Saved"), label("", "Nothing saved yet"), button("tab_home", "Home"), button("tab_saved", "Saved"), button("tab_you", "You"))
+	f.screen("catalog", title("Catalog"), button("back", "Back"), label("", "Kettle"))
+	f.screen("help", title("Help"), button("back", "Back"), label("", "FAQ"))
+	f.screen("deals", title("Deals"), button("back", "Back"), label("", "None today"))
+	f.screen("you", title("You"), button("back", "Back"), label("", "Profile"))
+	f.link("home", "tab_saved", "saved")
+	f.link("home", "tab_you", "you")
+	f.link("home", "open_catalog", "catalog")
+	f.link("home", "open_help", "help")
+	f.link("home", "open_deals", "deals")
+	f.link("saved", "tab_home", "home")
+	f.link("saved", "tab_you", "you")
+	for _, s := range []string{"catalog", "help", "deals", "you"} {
+		f.link(s, "back", "<back>")
+	}
+	m, _ := crawl(t, f, Options{Back: true})
+	if s := m.Root(); s.Names.Display != "Shop" {
+		t.Fatalf("root %q", s.Names.Display)
+	}
+	for _, s := range m.Screens {
+		if s.Names.Display == "Saved" && s.Kind == KindScreen {
+			return
+		}
+	}
+	t.Fatalf("the Saved tab was folded into Shop:\n%s", m.Summary(true))
+}
+
+func TestARowWhoseScreenShowsOnlyTheTabBarIsNotTheListItself(t *testing.T) {
+	f := newFakeApp()
+	tabs := []widget{button("tab_home", "Home"), button("tab_you", "You")}
+	home := []widget{title("Shop")}
+	for i := 1; i <= 4; i++ {
+		home = append(home, button(fmt.Sprintf("item_%d", i), fmt.Sprintf("Item %d", i)))
+		f.link("home", fmt.Sprintf("item_%d", i), fmt.Sprintf("detail%d", i))
+		f.screen(fmt.Sprintf("detail%d", i), append([]widget{title(fmt.Sprintf("Item %d", i)), label("", "In stock")}, tabs...)...)
+	}
+	f.screen("home", append(home, tabs...)...)
+	m, _ := crawl(t, f, Options{Back: true})
+	if r := m.Root(); r.Names.Display != "Shop" || r.TitleVaries {
+		t.Fatalf("the list became %q (title varies %v):\n%s", r.Names.Display, r.TitleVaries, m.Summary(false))
+	}
+	if screens, _, _, _ := m.count(); screens < 2 {
+		t.Fatalf("the item screen was folded into the list:\n%s", m.Summary(false))
+	}
+}
+
+func TestAPagerThatRetitlesTheSameScreenIsMappedOnce(t *testing.T) {
+	f := newFakeApp()
+	months := []string{"January", "February", "March", "April", "May", "June", "July", "August"}
+	f.screen("home", title("Home"), button("open_cal", "Calendar"))
+	f.link("home", "open_cal", "m0")
+	for i, name := range months {
+		f.screen(fmt.Sprintf("m%d", i), title(name+" 2026"), button("back", "Back"), button("next", "Next month"), button("today", "Today"))
+		f.link(fmt.Sprintf("m%d", i), "back", "<back>")
+		if i+1 < len(months) {
+			f.link(fmt.Sprintf("m%d", i), "next", fmt.Sprintf("m%d", i+1))
+		}
+	}
+	m, _ := crawl(t, f, Options{Back: true})
+	if screens, _, _, _ := m.count(); screens > 3 {
+		t.Fatalf("a month pager mapped as %d screens:\n%s", screens, m.Summary(false))
 	}
 }
