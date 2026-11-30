@@ -147,7 +147,16 @@ func commandFirst(argv []string) []string {
 	if len(flags) == 0 {
 		return argv
 	}
-	return append([]string{argv[0]}, append(flags, argv[1:]...)...)
+	end := len(argv)
+	for i, a := range argv {
+		if a == "--" {
+			end = i
+			break
+		}
+	}
+	out := append([]string{}, argv[:end]...)
+	out = append(out, flags...)
+	return append(out, argv[end:]...)
 }
 
 func run(argv []string) int {

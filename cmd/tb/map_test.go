@@ -152,3 +152,19 @@ func TestADeviceNamedBeforeTheCommandIsTakenAsIfAfterIt(t *testing.T) {
 		t.Fatalf("tb -d solo map show: exit %d\n%s", code, out)
 	}
 }
+
+func TestALeadingDeviceGoesAfterTheSubcommandToo(t *testing.T) {
+	cases := map[string]string{
+		"-d x session stop":   "session stop -d x",
+		"-d x daemon stop":    "daemon stop -d x",
+		"-d=x -p ios look":    "look -d=x -p ios",
+		"-d x test -- a.yaml": "test -d x -- a.yaml",
+		"-d x":                "-d x",
+		"look -d x":           "look -d x",
+	}
+	for in, want := range cases {
+		if got := strings.Join(commandFirst(strings.Fields(in)), " "); got != want {
+			t.Errorf("commandFirst(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
