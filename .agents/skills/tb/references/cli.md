@@ -277,18 +277,20 @@ screens are found, reached and asserted by name, without exploring again.
 
 | Command | What it does |
 |---|---|
-| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues, and tries failed taps and screens it could not get back to again. `--fresh` starts over, keeping the names and aliases given to screens it finds again. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something can be tapped. |
-| `tb map show [SCREEN] [--edges] [--html [FILE]] [--json]` | The screens, one line each (`--edges`: with where each action leads); one screen with its names, anchor, path, actions and listing; or the whole map as a page. |
+| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues, and tries failed taps and screens it could not get back to again. `--fresh` starts over, keeping the names and aliases given to screens it finds again. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something can be tapped. It needs `--app`, or a session opened with one. A name or alias added while it runs is kept. |
+| `tb map show [SCREEN] [--edges] [--html [FILE]] [--json]` | The screens, one line each (`--edges`: with where each action leads); one screen with its names, anchor, path, actions (rows of a list folded into one line), the screens that lead to it, and its listing; or, with `--html`, the whole map as a page, next to the map file or in a FILE ending in `.html`. |
 | `tb map find <words>` | Screens by any of their names, or by an element they hold ("add to cart"), best first. |
 | `tb map name <NAME> --screen SCREEN` | Give a screen a name of your own. It becomes the display name and is kept across crawls. |
 | `tb map alias <NAME>[, NAME...] --screen SCREEN [--remove]` | Add other names for a screen, comma-separated, without changing its display name; `--remove` takes them off. `tb map show` lists them after the name (`aka ...`), they are kept across crawls, and a name another screen already has is refused (exit 2). |
 | `tb map path <SCREEN> [--from SCREEN] [-o flow.yaml] [--run]` | A flow from launch to the screen: each step, then `assertVisible` on the anchor of the screen it reaches. |
 | `tb map leads <ACTION> --to SCREEN [--on SCREEN] [-o flow.yaml] [--run]` | "Does this button lead there?" Prints yes or no from the map (exit 0 or 1) and writes the flow that proves it: the path to the screen, the tap, the target's anchor. `--run` runs that flow on the device, and its result is the answer. |
 | `tb map where [-d alice] [--json]` | The mapped screen the device is on, with how sure it is, or "unknown screen" and the closest. |
-| `tb map go <SCREEN> [-d alice]` | Take the device to a screen (relaunch and its path), and check it arrived. Not recorded for `tb save`: `tb go` runs a saved path and is. |
-| `tb map check [-d alice] [--json]` | Walk every mapped link again. Lists links that now lead elsewhere, actions that are gone and screens it could not reach; exit 1 if any. |
+| `tb map go <SCREEN> [-d alice]` | Take the device to a screen, from the screen it is on when that one is mapped, else by a relaunch and its path, and check it arrived. If it lands elsewhere, it names where. Not recorded for `tb save`: `tb go` runs a saved path and is. |
+| `tb map check [-d alice] [--json]` | Walk every mapped link again. Lists links that now lead elsewhere, actions that are gone and screens it could not reach; exit 1 if any. A check stopped early (Ctrl-C, or `--time` ran out) says where it stopped and does not pass. |
 | `tb map diff <old.json> <new.json>` | Screens, actions and links added, removed or moved between two maps; exit 1 when they differ. |
 | `tb map cover <flows...>` | Which mapped screens and links the flows reach, read from the flow files (no device). |
+
+`where`, `go` and `check` use the session's app, else the app of the map (`--map`, or the only map in `.tb/map`). `--no-wait` fails at once when the device is busy with another command, as for `tb do`.
 
 **Screens and names.** A screen is known by the ids on it and the labels of its controls, not
 by its text, so two products shown by one layout are one screen and a scrolled list is still
@@ -297,7 +299,9 @@ keeps most of the screen (a revealed section, content that loaded late) is a `st
 are named after their screen: `Overlays / Sheet`. Every screen keeps several names: its
 title or headings, the label that was tapped to open it, its route (the web), names given
 with `tb map name` and aliases added with `tb map alias`. SCREEN accepts any of them, or the id (`s12`). A name that fits several
-screens prints the candidates and exits 2; nothing is guessed.
+screens, or none, prints the candidates (id, name, aliases, three of its buttons), closest first, and exits 2;
+nothing is guessed. Use the id, then `tb map alias` the name onto that screen so it finds it next time.
+An alias that looks like an id (`s12`) is refused. `--fresh` carries names and aliases over to the screens it finds again.
 
 **Anchors.** Each screen's anchor is an element found on it and on no other mapped screen,
 by id where there is one. The flows `path` and `leads` write assert it after each step, so a

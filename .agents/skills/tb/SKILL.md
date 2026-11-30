@@ -70,7 +70,8 @@ so the next lookup finds it. Then `tb map path "Settings" -o flows/settings.yaml
 flow that reaches one, `tb map leads "Save" --on "Edit form" --to "Home" --run` checks that
 a button leads where it should, and `tb map go "Settings"` puts the device there to explore
 from. A name that fits several screens, or none, lists candidates with their buttons: pick one by id,
-never guess, then `tb map alias` your word onto it. See the
+never guess, then `tb map alias` your word onto it. After the app changes, `tb map check -d DEVICE` walks every mapped link again and
+lists what moved (exit 1); `tb map` with `--fresh` remaps it and keeps your names and aliases. See the
 [CLI reference](references/cli.md#map-an-app).
 
 ## Run and diagnose a flow
