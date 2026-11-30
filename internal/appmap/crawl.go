@@ -492,6 +492,9 @@ func (c *Crawler) replay(ctx context.Context, s *Screen) error {
 		return err
 	}
 	if !ok {
+		if c.at != nil {
+			return fmt.Errorf("its path now ends on %s", c.name(c.at))
+		}
 		return fmt.Errorf("its path now ends on another screen")
 	}
 	return nil
@@ -542,6 +545,11 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 
 func (c *Crawler) GoTo(ctx context.Context, s *Screen) error {
 	c.at = nil
+	if _, v, err := c.read(ctx); err == nil {
+		if got := c.Map.Match(v); got.Screen != nil && got.Score >= SameScreen {
+			c.at, c.top = got.Screen, true
+		}
+	}
 	return c.goTo(ctx, s)
 }
 

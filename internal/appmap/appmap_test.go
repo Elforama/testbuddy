@@ -1042,3 +1042,33 @@ func TestAStateDoesNotTapAgainWhatItsScreenHasBelowTheFold(t *testing.T) {
 		t.Fatalf("the state tapped its screen's Contact us again %d times:\n%s", n, m.Summary(true))
 	}
 }
+
+func TestGoFromWhereTheDeviceIsSkipsTheRelaunch(t *testing.T) {
+	f := shop()
+	m, c := crawl(t, f, Options{Back: true})
+	f.Run(context.Background(), []string{"launchApp", `tapOn: {id: "open_settings"}`})
+	launches := func() int {
+		n := 0
+		for _, r := range f.runs {
+			if slices.Contains(r, "launchApp") {
+				n++
+			}
+		}
+		return n
+	}
+	before := launches()
+	for _, name := range []string{"Settings", "Account"} {
+		if err := c.GoTo(context.Background(), screenNamed(t, m, name)); err != nil {
+			t.Fatalf("go %s: %v", name, err)
+		}
+	}
+	if n := launches() - before; n != 0 {
+		t.Fatalf("relaunched %d times to reach a screen the device was on, or one tap from it", n)
+	}
+	f.link("settings", "open_account", "help")
+	f.Run(context.Background(), []string{"launchApp"})
+	err := c.GoTo(context.Background(), screenNamed(t, m, "Account"))
+	if err == nil || !strings.Contains(err.Error(), "Help") {
+		t.Fatalf("a path that ends elsewhere should name where: %v", err)
+	}
+}
