@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elforama/testbuddy/internal/flow"
 	"github.com/elforama/testbuddy/internal/look"
@@ -1115,5 +1116,16 @@ func TestAutoInputsMatchWholeWordsOfAField(t *testing.T) {
 		if got, _ := in.For(&Action{ID: id}); got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)
 		}
+	}
+}
+
+func TestACheckCutShortByItsTimeSaysSo(t *testing.T) {
+	f := shop()
+	m, _ := crawl(t, f, Options{Back: true})
+	c := checker(m, f)
+	c.Opt.Deadline = time.Now().Add(-time.Second)
+	rep := c.Check(context.Background())
+	if rep.Stopped == "" || rep.Passed() || !strings.Contains(rep.Text(), "stopped early") {
+		t.Fatalf("a check past its time reads as complete:\n%s", rep.Text())
 	}
 }

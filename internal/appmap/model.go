@@ -83,10 +83,8 @@ type Names struct {
 	Headings []string `json:"headings,omitempty"`
 	Via      string   `json:"via,omitempty"`
 	Route    string   `json:"route,omitempty"`
-	Role     string   `json:"role,omitempty"`
 	Given    []string `json:"given,omitempty"`
 	Aliases  []string `json:"aliases,omitempty"`
-	Model    []string `json:"model,omitempty"`
 }
 
 func (n Names) All() []string {
@@ -112,10 +110,6 @@ func (n Names) All() []string {
 	}
 	add(n.Via)
 	add(n.Route)
-	for _, g := range n.Model {
-		add(g)
-	}
-	add(n.Role)
 	return out
 }
 

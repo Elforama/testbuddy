@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,7 +56,6 @@ type Crawler struct {
 	at       *Screen
 	top      bool
 	done     int
-	started  time.Time
 	sinceCkp int
 	stopped  string
 }
@@ -153,7 +153,7 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 			break
 		}
 		nv := Extract(next)
-		same := strings.Join(nv.Features, "\n") == strings.Join(v.Features, "\n")
+		same := slices.Equal(nv.Features, v.Features)
 		l, v = next, nv
 		if same {
 			break
@@ -196,7 +196,7 @@ func (c *Crawler) after(ctx context.Context, from *Screen) (*look.Listing, *View
 		if rerr != nil {
 			return l, v, nil
 		}
-		if av := Extract(again); strings.Join(av.Features, "\n") != strings.Join(v.Features, "\n") {
+		if av := Extract(again); !slices.Equal(av.Features, v.Features) {
 			return c.read(ctx)
 		}
 	}
@@ -338,7 +338,7 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 	}
 	got := m.Match(v)
 	if x := got.Screen; x != nil && got.Score >= SameScreen && x.Kind == KindScreen && retitled(x, v) && !c.leadsTo(from, a, x) {
-		if sampleKey(a) == "" || x == from || x.TitleMatters || !c.rowsAgree(from, a, x) {
+		if sampleKey(a) == "" || x == from || !c.rowsAgree(from, a, x) {
 			x.TitleMatters = true
 			got = m.Match(v)
 		} else {
@@ -907,10 +907,10 @@ func (c *Crawler) next() *Screen {
 }
 
 func (c *Crawler) Crawl(ctx context.Context) error {
-	c.started = time.Now()
+	started := time.Now()
 	m := c.Map
 	defer func() {
-		m.Stats.Seconds += time.Since(c.started).Seconds()
+		m.Stats.Seconds += time.Since(started).Seconds()
 		m.Finish()
 	}()
 	if len(m.Screens) == 0 {
