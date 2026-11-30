@@ -29,6 +29,7 @@ type Options struct {
 	Allow      *regexp.Regexp
 	Inputs     *Inputs
 	Back       bool
+	Splash     bool
 	TapTimeout int
 	Progress   func(string)
 	Checkpoint func(*Map)
@@ -158,6 +159,9 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 func (c *Crawler) launched(ctx context.Context) (*look.Listing, *View, error) {
 	until := time.Now().Add(15 * time.Second)
 	l, v, err := c.read(ctx)
+	if !c.Opt.Splash {
+		return l, v, err
+	}
 	if !c.Opt.Deadline.IsZero() && c.Opt.Deadline.Before(until) {
 		until = c.Opt.Deadline
 	}

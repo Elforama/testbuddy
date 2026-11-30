@@ -618,7 +618,7 @@ func TestAFirstScreenWithNothingToTapIsWaitedOut(t *testing.T) {
 	f := shop()
 	f.screen("<splash>", title("Loading..."))
 	f.splash = 12
-	m, _ := crawl(t, f, Options{})
+	m, _ := crawl(t, f, Options{Splash: true})
 	screens, _, _, _ := m.count()
 	if screens != 8 || m.Root().Names.Display != "Shop" || m.Stats.Restores == 0 {
 		t.Fatalf("want the whole shop behind a splash that shows nothing to tap, also after %d relaunches, got %d screens:\n%s", m.Stats.Restores, screens, m.Summary(true))
@@ -697,5 +697,15 @@ func TestAnAliasKeepsItsScreenWhenALaterScreenTakesTheName(t *testing.T) {
 	help.Names.Aliases = append(help.Names.Aliases, settings.ID)
 	if got, err := m.Resolve(settings.ID); err != nil || got != settings {
 		t.Fatalf("Resolve(%s) = %v, %v; an id beats another screen's alias", settings.ID, got, err)
+	}
+}
+
+func TestWithoutSplashTheCrawlDoesNotWaitForSomethingToTap(t *testing.T) {
+	f := shop()
+	f.screen("<splash>", title("Loading..."))
+	f.splash = 12
+	m, _ := crawl(t, f, Options{})
+	if m.Root().Names.Display != "Loading..." {
+		t.Fatalf("without Splash the crawl waited past the first screen:\n%s", m.Summary(false))
 	}
 }

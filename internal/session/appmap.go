@@ -35,6 +35,7 @@ type mapArgs struct {
 	Allow      string `json:"allow"`
 	Inputs     string `json:"inputs"`
 	NoBack     bool   `json:"noBack"`
+	Splash     bool   `json:"splash"`
 	Screen     string `json:"screen"`
 	Shots      string `json:"shots"`
 	JSON       bool   `json:"json"`
@@ -155,7 +156,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		return fail(2, "%v", err)
 	}
 	opt := appmap.Options{Sleep: mapSleep, MaxDepth: a.MaxDepth, MaxScreens: a.MaxScreens, MaxActions: a.MaxActions, Deny: deny, Allow: allow,
-		Back: d.Info.Platform == device.Android && !a.NoBack}
+		Back: d.Info.Platform == device.Android && !a.NoBack, Splash: a.Splash}
 	if a.Seconds > 0 {
 		opt.Deadline = time.Now().Add(time.Duration(a.Seconds) * time.Second)
 	}
