@@ -68,7 +68,7 @@ var mcpTools = []mcpTool{
 	{"app_log", "The app's own error log (Android, iOS simulator): a crash with its stack, then its error lines. A failed run already shows the crash and the last lines.", schema(map[string]any{
 		"device": devProp, "since": map[string]any{"type": "integer", "description": "seconds back (default 60)"}})},
 	{"close", "Disconnect a device.", schema(map[string]any{"device": devProp})},
-	{"map", "The app's screen map (tb map): crawl an app's screens and the taps between them, then find, reach and assert screens by name. Run \"show\" first: one line per screen with its id, name and aliases; name screens by those, and add your own words for a screen with \"alias 'basket, cart' --screen s7\". args are tb map's own, e.g. \"--app com.example -d alice --time 5m\", \"show --edges\", \"find checkout\", \"path Settings\", \"leads Save --on 'Edit form' --to Home --run\", \"where\", \"go Settings\", \"check\".", schema(map[string]any{
+	{"map", "The app's screen map (tb map): crawl an app's screens and the taps between them, then find, reach and assert screens by name. Run \"show\" first: one line per screen with its id, name and aliases; name screens by those, and add your own words for a screen with \"alias 'basket, cart' --screen s7\". args are tb map's own, e.g. \"--app com.example -d alice --time 5m\" (a crawl here stops after 10m unless --time is given), \"show --edges\", \"find checkout\", \"path Settings\", \"leads Save --on 'Edit form' --to Home --run\", \"where\", \"go Settings\", \"check\".", schema(map[string]any{
 		"args": map[string]any{"type": "string", "description": "arguments after tb map; quote names with spaces"}}, "args")},
 }
 

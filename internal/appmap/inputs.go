@@ -20,19 +20,19 @@ type Inputs struct {
 
 var autoInputs = []struct{ pattern, value string }{
 	{`e-?mail`, "tester@example.com"},
-	{`pass(word|code)?|pin`, "Test-1234"},
-	{`phone|mobile|tel`, "5550100"},
-	{`zip|postal`, "94103"},
-	{`age|number|amount|quantity|count|code`, "42"},
-	{`url|website|link`, "https://example.com"},
-	{`date`, "2026-01-15"},
+	{`zip|postal|post.?code|pin.?code`, "94103"},
+	{`pass(word|code)?|\bpin\b`, "Test-1234"},
+	{`phone|mobile|\btel(ephone)?\b`, "5550100"},
+	{`\bage\b|number|amount|quantity|\bcount\b|code\b`, "42"},
+	{`url|website|\blink\b`, "https://example.com"},
+	{`\bdate\b|birth`, "2026-01-15"},
 	{`first.?name`, "Test"},
 	{`last.?name|surname`, "User"},
 	{`user.?name|login`, "tester"},
 	{`name`, "Test User"},
 	{`city`, "Springfield"},
 	{`country`, "Canada"},
-	{`search|query|find`, "test"},
+	{`search|query|\bfind\b`, "test"},
 	{`.`, "test"},
 }
 
@@ -77,7 +77,7 @@ func (in *Inputs) For(a *Action) (string, bool) {
 	}
 	for _, r := range in.Rules {
 		for _, text := range []string{a.ID, a.Hint, strings.TrimPrefix(a.Label, "#")} {
-			if text != "" && r.Match.MatchString(text) {
+			if text != "" && (r.Match.MatchString(text) || r.Match.MatchString(idWordEdge.ReplaceAllString(text, "$1 $2"))) {
 				return r.Value, true
 			}
 		}

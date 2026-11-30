@@ -327,6 +327,12 @@ func (m *Map) fit(s *Screen, features []string) (precision, recall float64) {
 }
 
 func (m *Map) Score(s *Screen, features []string) float64 {
+	if len(features) == 0 {
+		if len(s.Core) == 0 && s.Kind != KindExternal {
+			return 1
+		}
+		return 0
+	}
 	precision, recall := m.fit(s, features)
 	return precision * (0.8 + 0.2*recall)
 }

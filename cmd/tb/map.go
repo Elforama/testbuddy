@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,18 +18,23 @@ import (
 
 const mapUsage = `tb map: learn an app's screens once, then find, reach and check them by name
 
-Map (drives the device; safe to stop and run again, it continues where it stopped):
+Map (drives the device; safe to stop and run again, it continues where it stopped and
+retries what failed):
   tb map [-d DEVICE] [--app ID] [options]
       --time 10m            stop after this long (also --max-depth N, --max-screens N, --max-actions N)
       --start-flow F.yaml   run this flow after launch (sign in) before mapping
       --clear-state         launch with cleared app data each time it returns to the start
       --inputs FILE|auto    fill fields so forms can be passed: a YAML map of field pattern
-                            (id, hint or label) to value, or "auto" for placeholder values
-      --deny RE, --allow RE actions never tapped / tapped anyway, by label. By default labels
-                            that start with delete, remove, pay, buy, send, sign out, reset
-                            and the like are not tapped
+                            (id, hint or label) to value, or "auto" for placeholder values.
+                            Write a secret as ${NAME}: it is read from the environment and
+                            the map keeps only ${NAME}
+      --deny RE, --allow RE actions never tapped / tapped anyway, by label (by id for an icon
+                            with no words). By default a label that starts with delete,
+                            remove, pay, buy, send, sign out, reset or the like, or a short one
+                            with that word anywhere ("Yes, delete"), is not tapped, even disabled
       --shots DIR           save a screenshot of each new screen there, named by screen id
-      --fresh               start a new map instead of continuing the saved one
+      --fresh               start a new map instead of continuing the saved one; names and
+                            aliases given to its screens carry over to the same screens
       --map FILE            the map file (default .tb/map/<app>-<platform>.json)
 
 Read the map (no device):
@@ -48,10 +54,14 @@ Use the map on a device:
   tb map where [-d DEVICE]               the screen the device is on
   tb map go <SCREEN> [-d DEVICE]         take the device to a screen
   tb map check [-d DEVICE]               walk every link again and report what changed
+  where, go and check use the session's app, else the app of the map (--map, or the only one
+  here); a crawl needs --app or a session opened with one. --no-wait fails at once when the
+  device is busy with another command, as for tb do
   path and leads take --run [-d DEVICE] to run the flow they wrote
 
 SCREEN is a screen's name, any of its other names, or its id (s12). When a name fits several
-screens the command lists them and exits with 2.
+screens, or none, the command lists the candidates (id, name, aliases, three of its buttons),
+closest first, and exits with 2: use the id, then tb map alias so the name finds it next time.
 `
 
 var mapFlags = []flagSpec{
@@ -63,7 +73,7 @@ var mapFlags = []flagSpec{
 	{[]string{"fresh"}, boolFlag}, {[]string{"no-back"}, boolFlag}, {[]string{"edges"}, boolFlag},
 	{[]string{"html"}, boolFlag}, {[]string{"screen"}, textFlag}, {[]string{"from"}, textFlag},
 	{[]string{"to"}, textFlag}, {[]string{"on"}, textFlag}, {[]string{"output", "o"}, textFlag},
-	{[]string{"run"}, boolFlag}, {[]string{"remove"}, boolFlag},
+	{[]string{"run"}, boolFlag}, {[]string{"remove"}, boolFlag}, noWaitFlag,
 }
 
 func seconds(text string) (int, error) {
@@ -91,9 +101,11 @@ func findMap(a *args) (string, *appmap.Map, error) {
 		m    *appmap.Map
 	}
 	var maps []found
+	var bad []string
 	for _, f := range files {
 		m, err := appmap.Load(f)
 		if err != nil {
+			bad = append(bad, fmt.Sprintf("%s: %v", f, err))
 			continue
 		}
 		if p := a.str("platform"); p != "" && m.Platform != p {
@@ -106,6 +118,9 @@ func findMap(a *args) (string, *appmap.Map, error) {
 	}
 	switch len(maps) {
 	case 0:
+		if len(bad) > 0 {
+			return "", nil, fmt.Errorf("no map here could be read:\n  %s", strings.Join(bad, "\n  "))
+		}
 		return "", nil, errors.New("no map here (.tb/map): run tb map first, or pass --map FILE")
 	case 1:
 		return maps[0].file, maps[0].m, nil
@@ -219,6 +234,24 @@ func mapCrawl(a *args) int {
 	req["startFlow"] = a.str("start-flow")
 	req["clearState"] = a.flag("clear-state")
 	req["inputs"] = a.str("inputs")
+	noWait(a, req)
+	if file := a.str("inputs"); file != "" && file != "auto" {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "--inputs:", err)
+			return 2
+		}
+		secrets, err := secretsNamedIn(string(data))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "--inputs %s: %v\n", file, err)
+			return 2
+		}
+		req["secrets"] = secrets
+	}
+	if err := addMapSecrets(a, req); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	req["shots"] = a.str("shots")
 	req["deny"] = a.str("deny")
 	req["allow"] = a.str("allow")
@@ -230,10 +263,61 @@ func mapCrawl(a *args) int {
 func onDeviceRequest(mode string, a *args) map[string]any {
 	req := deviceArgs(a)
 	req["mode"] = mode
+	noWait(a, req)
 	if mode == "go" {
 		req["screen"] = strings.Join(a.pos, " ")
 	}
 	return req
+}
+
+var secretRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+func secretsNamedIn(text string) (map[string]string, error) {
+	secrets := map[string]string{}
+	for _, m := range secretRef.FindAllStringSubmatch(text, -1) {
+		v, ok := os.LookupEnv(m[1])
+		if !ok {
+			return nil, fmt.Errorf("${%s} is not set in the environment", m[1])
+		}
+		secrets[m[1]] = v
+	}
+	return secrets, nil
+}
+
+func addMapSecrets(a *args, req map[string]any) error {
+	files := []string{a.str("map")}
+	if files[0] == "" {
+		files, _ = filepath.Glob(filepath.Join(".tb", "map", "*.json"))
+	}
+	var steps []string
+	for _, f := range files {
+		m, err := appmap.Load(f)
+		if err != nil || (a.str("app") != "" && m.App != a.str("app")) {
+			continue
+		}
+		for _, e := range m.Edges {
+			steps = append(steps, e.Steps...)
+		}
+		for _, s := range m.Screens {
+			steps = append(steps, s.Path...)
+			for _, act := range s.Actions {
+				steps = append(steps, act.Reach...)
+			}
+		}
+	}
+	secrets, err := secretsNamedIn(strings.Join(steps, "\n"))
+	if err != nil {
+		return fmt.Errorf("the map's steps use %v", err)
+	}
+	have, _ := req["secrets"].(map[string]string)
+	if have == nil {
+		have = map[string]string{}
+	}
+	for k, v := range secrets {
+		have[k] = v
+	}
+	req["secrets"] = have
+	return nil
 }
 
 func mapOnDevice(mode string, a *args) int {
@@ -241,14 +325,26 @@ func mapOnDevice(mode string, a *args) int {
 		fmt.Fprintln(os.Stderr, "usage: tb map go <SCREEN> [-d DEVICE]")
 		return 2
 	}
-	return callDaemon("map", onDeviceRequest(mode, a))
+	req := onDeviceRequest(mode, a)
+	if err := addMapSecrets(a, req); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	return callDaemon("map", req)
 }
 
 func mapShow(a *args, file string, m *appmap.Map) int {
 	if a.flag("html") {
 		out := strings.TrimSuffix(file, ".json") + ".html"
+		if o := a.str("output"); o != "" {
+			out = o
+		}
 		if len(a.pos) > 0 {
 			out = a.pos[0]
+			if len(a.pos) > 1 || !strings.HasSuffix(strings.ToLower(out), ".html") {
+				fmt.Fprintf(os.Stderr, "--html writes the whole map to a page: give a FILE ending in .html, not %q (tb map show SCREEN without --html shows one screen)\n", strings.Join(a.pos, " "))
+				return 2
+			}
 		}
 		if err := os.WriteFile(out, []byte(m.HTML()), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -415,8 +511,13 @@ func emitFlow(a *args, m *appmap.Map, name, yaml string, steps []appmap.FlowStep
 	for _, s := range steps {
 		lines = append(lines, "- "+s.Text)
 	}
+	secrets, err := secretsNamedIn(strings.Join(lines, "\n"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	req := map[string]any{"device": a.str("device"), "platform": a.str("platform"), "app": m.App,
-		"commands": strings.Join(lines, "\n") + "\n"}
+		"commands": strings.Join(lines, "\n") + "\n", "secrets": secrets}
 	if a.flag("json") {
 		req["json"] = true
 	}
@@ -543,10 +644,6 @@ func mapLeads(a *args, m *appmap.Map) int {
 	if err != nil {
 		return mapFail(err)
 	}
-	if to.Anchor == "" {
-		fmt.Fprintf(os.Stderr, "%q has nothing on it that tells it apart from other screens, so a flow cannot assert it\n", to.Names.Display)
-		return 1
-	}
 	steps := m.Steps(lead)
 	for _, r := range act.Reach {
 		steps = append(steps, appmap.FlowStep{Text: r})
@@ -559,7 +656,9 @@ func mapLeads(a *args, m *appmap.Map) int {
 	for _, s := range steps {
 		b.WriteString("- " + s.Text + "\n")
 	}
-	res.Flow = a.str("output")
+	if to.Anchor != "" {
+		res.Flow = a.str("output")
+	}
 	if a.flag("json") && !a.flag("run") {
 		printJSON(res)
 	} else if !a.flag("json") {
@@ -568,6 +667,13 @@ func mapLeads(a *args, m *appmap.Map) int {
 			verdict = "yes"
 		}
 		fmt.Printf("%s: %q on %q: %s\n", verdict, act.Label, on.Names.Display, res.MapSays)
+	}
+	if to.Anchor == "" {
+		fmt.Fprintf(os.Stderr, "%q has nothing on it that tells it apart from other screens, so no flow can assert it\n", to.Names.Display)
+		if res.Leads && !a.flag("run") && a.str("output") == "" {
+			return 0
+		}
+		return 1
 	}
 	code := emitFlow(a, m, name, b.String(), steps)
 	if code != 0 {

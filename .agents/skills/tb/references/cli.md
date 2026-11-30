@@ -277,7 +277,7 @@ screens are found, reached and asserted by name, without exploring again.
 
 | Command | What it does |
 |---|---|
-| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues. `--fresh` starts over. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something can be tapped. |
+| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues, and tries failed taps and screens it could not get back to again. `--fresh` starts over, keeping the names and aliases given to screens it finds again. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something can be tapped. |
 | `tb map show [SCREEN] [--edges] [--html [FILE]] [--json]` | The screens, one line each (`--edges`: with where each action leads); one screen with its names, anchor, path, actions and listing; or the whole map as a page. |
 | `tb map find <words>` | Screens by any of their names, or by an element they hold ("add to cart"), best first. |
 | `tb map name <NAME> --screen SCREEN` | Give a screen a name of your own. It becomes the display name and is kept across crawls. |
@@ -303,8 +303,10 @@ screens prints the candidates and exits 2; nothing is guessed.
 by id where there is one. The flows `path` and `leads` write assert it after each step, so a
 flow that lands on the wrong screen fails there.
 
-**What the crawl does not tap.** Labels that start with delete, remove, pay, buy, send, sign
-out, reset and the like (`--deny RE` replaces the list; `--allow RE` lets labels through),
+**What the crawl does not tap.** A label that starts with delete, remove, pay, buy, send,
+sign out, reset and the like, or a label of four words or fewer with such a word anywhere
+("Yes, delete"), even while it is disabled; an icon with no words is judged by its id, read as
+words (`btn_delete`); `--deny RE` replaces the list, `--allow RE` lets them through. Also
 disabled controls, and elements only a screen point can reach. Rows of a list are tapped
 until three in a row lead to the same screen; the rest are marked `sampled`. A link that
 leaves the app is recorded and not followed. Map a debug build or a test account: the crawl
@@ -313,7 +315,9 @@ taps nearly everything else.
 **Forms and sign-in.** Fields are not typed into unless `--inputs` is given: a YAML map of
 field pattern (matched against the id, hint or label) to value, or `auto` for placeholder
 values. With it, actions that did nothing or were disabled are tried again after filling the
-screen's fields. Values are stored in the map file: use test credentials. `--start-flow
+screen's fields. Values are stored in the map file, so write a password or code as
+`${NAME}` (`password: ${TEST_PW}`): tb reads it from the environment when it types, the map
+keeps only `${NAME}`, and `tb map go`, `path --run` and `leads --run` read it again. `--start-flow
 login.yaml` runs a flow after each launch, to map what is behind a sign-in.
 
 **Screenshots.** `--shots DIR` saves a screenshot of each new screen as it is found, named

@@ -168,3 +168,111 @@ func TestALeadingDeviceGoesAfterTheSubcommandToo(t *testing.T) {
 		}
 	}
 }
+
+func TestMapShowHTMLDoesNotWriteAScreenNameAsAFile(t *testing.T) {
+	dir := t.TempDir()
+	writeMap(t, dir)
+	mapDir(t, dir)
+	if code := cmdMap([]string{"show", "Settings", "--html"}); code != 2 {
+		t.Fatalf("show Settings --html: exit %d, want 2", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Settings")); err == nil {
+		t.Fatal("wrote the page to a file named Settings")
+	}
+	if code := cmdMap([]string{"show", "--html", "page.html"}); code != 0 {
+		t.Fatalf("show --html page.html: exit %d", code)
+	}
+}
+
+func TestMapLeadsGivesItsVerdictForAScreenWithNoAnchor(t *testing.T) {
+	dir := t.TempDir()
+	path := writeMap(t, dir)
+	mapDir(t, dir)
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Screen("s2").Anchor = ""
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	var code int
+	out, _ := capture(t, func() { code = cmdMap([]string{"leads", "Settings", "--to", "s2"}) })
+	if code != 0 || !strings.Contains(out, `yes: "Settings" on "Shop": it leads to "Settings"`) {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+}
+
+func TestMapSecretsAreReadFromTheEnvironmentByName(t *testing.T) {
+	t.Setenv("TB_MAP_TEST_PW", "hunter2")
+	got, err := secretsNamedIn("password: ${TB_MAP_TEST_PW}\nemail: qa@example.com\n")
+	if err != nil || got["TB_MAP_TEST_PW"] != "hunter2" || len(got) != 1 {
+		t.Fatalf("secrets %v, %v", got, err)
+	}
+	if _, err := secretsNamedIn("pin: ${TB_MAP_TEST_UNSET}"); err == nil || !strings.Contains(err.Error(), "TB_MAP_TEST_UNSET") {
+		t.Fatalf("an unset name: %v", err)
+	}
+}
+
+func TestMapSecretsComeFromEveryMapOfTheAppHere(t *testing.T) {
+	dir := t.TempDir()
+	mapDir(t, dir)
+	t.Setenv("TB_MAP_TEST_PIN", "secret-pin")
+	for _, platform := range []string{"android", "ios"} {
+		m := appmap.New("com.example.shop", platform, []string{"launchApp"})
+		m.Screens = []*appmap.Screen{{ID: "s1", Kind: appmap.KindScreen}}
+		if platform == "ios" {
+			m.Edges = []*appmap.Edge{{From: "s1", To: "s1", Steps: []string{`inputText: "${TB_MAP_TEST_PIN}"`}, Kind: "input"}}
+		}
+		if err := m.Save(appmap.DefaultPath(dir, m.App, platform)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, _ := parseArgs([]string{"Home"}, mapFlags...)
+	req := map[string]any{}
+	if err := addMapSecrets(a, req); err != nil {
+		t.Fatal(err)
+	}
+	if got := req["secrets"].(map[string]string); got["TB_MAP_TEST_PIN"] != "secret-pin" {
+		t.Fatalf("secrets %v", got)
+	}
+}
+
+func TestMapSaysWhichMapFileItCouldNotRead(t *testing.T) {
+	dir := t.TempDir()
+	mapDir(t, dir)
+	if err := os.MkdirAll(filepath.Join(".tb", "map"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(".tb", "map", "com.app-android.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := parseArgs(nil, mapFlags...)
+	if _, _, err := findMap(a); err == nil || !strings.Contains(err.Error(), "com.app-android.json") {
+		t.Fatalf("findMap: %v", err)
+	}
+}
+
+func TestTheMapToolGivesACrawlATimeLimit(t *testing.T) {
+	cases := map[string]string{
+		"-d solo --app com.app":           "-d solo --app com.app --time 10m",
+		"-d solo --app com.app --time 2m": "-d solo --app com.app --time 2m",
+		"show":                            "show",
+		"go Settings -d solo":             "go Settings -d solo",
+	}
+	for in, want := range cases {
+		if got := strings.Join(mapToolArgs(strings.Fields(in)), " "); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestMapTakesNoWait(t *testing.T) {
+	a, err := parseArgs([]string{"go", "Settings", "--no-wait"}, mapFlags...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req := onDeviceRequest("go", a); req["no_wait"] != true {
+		t.Fatalf("request %v", req)
+	}
+}

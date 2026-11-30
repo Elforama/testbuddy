@@ -47,15 +47,26 @@ func (d *DiffReport) Text() string {
 	return b.String()
 }
 
-func actionKey(a *Action) string {
-	if a.Feature != "" {
-		return a.Feature
+func actionKeys(old, new *Screen) func(*Action) string {
+	shared := map[string]bool{}
+	for _, s := range []*Screen{old, new} {
+		seen := map[string]bool{}
+		for _, a := range s.Actions {
+			if seen[a.Feature] || strings.HasPrefix(a.Feature, "rows:") {
+				shared[a.Feature] = true
+			}
+			seen[a.Feature] = true
+		}
 	}
-	return a.Kind + ":" + a.Label
+	return func(a *Action) string {
+		if a.Feature != "" && !shared[a.Feature] {
+			return a.Feature
+		}
+		return a.Feature + "|" + a.Kind + ":" + a.Label
+	}
 }
 
-func Diff(old, new *Map) *DiffReport {
-	rep := &DiffReport{}
+func pairScreens(old, new *Map) map[string]*Screen {
 	pair := map[string]*Screen{}
 	taken := map[string]bool{}
 	for _, o := range old.Screens {
@@ -75,7 +86,43 @@ func Diff(old, new *Map) *DiffReport {
 		if best != nil && bestAt >= ExpectedScreen {
 			pair[o.ID] = best
 			taken[best.ID] = true
-		} else {
+		}
+	}
+	return pair
+}
+
+func (m *Map) KeepNames(old *Map, skip map[string]bool) {
+	pair := pairScreens(old, m)
+	for id, n := range pair {
+		if skip[n.ID] {
+			delete(pair, id)
+		}
+	}
+	for id, n := range pair {
+		if o := old.Screen(id); len(n.Names.Given) == 0 {
+			n.Names.Given = o.Names.Given
+		}
+	}
+	m.Rename()
+	for _, o := range old.Screens {
+		if n := pair[o.ID]; n != nil {
+			for _, a := range o.Names.Aliases {
+				m.AddAliases(n, []string{a})
+			}
+		}
+	}
+	m.Rename()
+}
+
+func Diff(old, new *Map) *DiffReport {
+	rep := &DiffReport{}
+	pair := pairScreens(old, new)
+	taken := map[string]bool{}
+	for _, n := range pair {
+		taken[n.ID] = true
+	}
+	for _, o := range old.Screens {
+		if o.Kind != KindExternal && pair[o.ID] == nil {
 			rep.Removed = append(rep.Removed, o.Names.Display)
 		}
 	}
@@ -96,14 +143,15 @@ func Diff(old, new *Map) *DiffReport {
 			continue
 		}
 		ch := ScreenChange{Screen: n.Names.Display}
+		key := actionKeys(o, n)
 		was := map[string]*Action{}
 		for _, a := range o.Actions {
-			was[actionKey(a)] = a
+			was[key(a)] = a
 		}
 		now := map[string]*Action{}
 		for _, a := range n.Actions {
-			now[actionKey(a)] = a
-			b, had := was[actionKey(a)]
+			now[key(a)] = a
+			b, had := was[key(a)]
 			if !had {
 				ch.Added = append(ch.Added, a.Kind+" "+quoted(a.Label))
 				continue
@@ -120,7 +168,7 @@ func Diff(old, new *Map) *DiffReport {
 			}
 		}
 		for _, a := range o.Actions {
-			if now[actionKey(a)] == nil {
+			if now[key(a)] == nil {
 				ch.Removed = append(ch.Removed, a.Kind+" "+quoted(a.Label))
 			}
 		}

@@ -21,23 +21,24 @@ import (
 
 type mapArgs struct {
 	devArgs
-	Mode       string `json:"mode"`
-	App        string `json:"app"`
-	File       string `json:"file"`
-	Fresh      bool   `json:"fresh"`
-	ClearState bool   `json:"clearState"`
-	StartFlow  string `json:"startFlow"`
-	MaxDepth   int    `json:"maxDepth"`
-	MaxScreens int    `json:"maxScreens"`
-	MaxActions int    `json:"maxActions"`
-	Seconds    int    `json:"seconds"`
-	Deny       string `json:"deny"`
-	Allow      string `json:"allow"`
-	Inputs     string `json:"inputs"`
-	NoBack     bool   `json:"noBack"`
-	Screen     string `json:"screen"`
-	Shots      string `json:"shots"`
-	JSON       bool   `json:"json"`
+	Mode       string            `json:"mode"`
+	App        string            `json:"app"`
+	File       string            `json:"file"`
+	Fresh      bool              `json:"fresh"`
+	ClearState bool              `json:"clearState"`
+	StartFlow  string            `json:"startFlow"`
+	MaxDepth   int               `json:"maxDepth"`
+	MaxScreens int               `json:"maxScreens"`
+	MaxActions int               `json:"maxActions"`
+	Seconds    int               `json:"seconds"`
+	Deny       string            `json:"deny"`
+	Allow      string            `json:"allow"`
+	Inputs     string            `json:"inputs"`
+	NoBack     bool              `json:"noBack"`
+	Secrets    map[string]string `json:"secrets"`
+	Screen     string            `json:"screen"`
+	Shots      string            `json:"shots"`
+	JSON       bool              `json:"json"`
 }
 
 var mapSleep func(context.Context, time.Duration)
@@ -80,6 +81,25 @@ func (m *mapDevice) Run(ctx context.Context, steps []string) error {
 	return err
 }
 
+func mappedApp(cwd, file, platform string) string {
+	files := []string{mapPath(cwd, file, "", platform)}
+	if file == "" {
+		files, _ = filepath.Glob(filepath.Join(cwd, ".tb", "map", "*-"+platform+".json"))
+	}
+	app := ""
+	for _, f := range files {
+		m, err := appmap.Load(f)
+		if err != nil || m.Platform != platform {
+			continue
+		}
+		if app != "" && app != m.App {
+			return ""
+		}
+		app = m.App
+	}
+	return app
+}
+
 func mapPath(cwd, file, app, platform string) string {
 	if file == "" {
 		return appmap.DefaultPath(cwd, app, platform)
@@ -117,23 +137,46 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if a.App != "" {
 		d.AppID = a.App
 	}
+	platform := string(d.Info.Platform)
 	app := d.AppID
-	if app == "" {
-		if fg, err := d.Drv.Foreground(ctx); err == nil {
-			app = fg
-		}
+	if app == "" && a.Mode != "crawl" {
+		app = mappedApp(req.Cwd, a.File, platform)
 	}
 	if app == "" {
 		return fail(2, "name the app to map with --app")
 	}
-	platform := string(d.Info.Platform)
 	if d.Info.Platform == device.Web && !device.IsURL(app) {
 		return fail(2, "set the web app's URL with --app")
 	}
 	path := mapPath(req.Cwd, a.File, app, platform)
 	dev := &mapDevice{d: d, cwd: req.Cwd, app: app}
+	if err := d.keepSecrets(a.Secrets); err != nil {
+		return fail(2, "%v", err)
+	}
+	var env []flow.KV
+	for k, v := range a.Secrets {
+		env = append(env, flow.KV{Key: k, Value: v})
+	}
+	d.runner.SetEnv(env)
+	if a.Mode == "crawl" {
+		s.mu.Lock()
+		busy := s.mapping[path]
+		s.mapping[path] = true
+		s.mu.Unlock()
+		if busy {
+			return fail(1, "%s is being mapped from another device: wait for that crawl, or pass --map FILE", path)
+		}
+		defer func() {
+			s.mu.Lock()
+			delete(s.mapping, path)
+			s.mu.Unlock()
+		}()
+	}
 
-	var m *appmap.Map
+	var m, before *appmap.Map
+	if a.Mode == "crawl" && a.Fresh {
+		before, _ = appmap.Load(path)
+	}
 	if !(a.Mode == "crawl" && a.Fresh) {
 		m, err = appmap.Load(path)
 		if err != nil && !(a.Mode == "crawl" && errors.Is(err, os.ErrNotExist)) {
@@ -207,6 +250,10 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		return resp
 	}
 
+	kept := ""
+	if m != nil && (a.StartFlow != "" || a.ClearState) {
+		kept = "note: the saved map keeps its start (" + strings.Join(m.Start, ", ") + "); --start-flow and --clear-state apply to a new one: pass --fresh\n"
+	}
 	if m == nil {
 		launch := "launchApp"
 		if a.ClearState {
@@ -220,6 +267,11 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 			}
 			if _, err := os.Stat(file); err != nil {
 				return fail(2, "--start-flow: %v", err)
+			}
+			rel, err := filepath.Rel(req.Cwd, file)
+			mapRel, merr := filepath.Rel(req.Cwd, path)
+			if err == nil && merr == nil && !strings.HasPrefix(rel, "..") && !strings.HasPrefix(mapRel, "..") {
+				file = rel
 			}
 			quoted, _ := json.Marshal(file)
 			start = append(start, "runFlow: "+string(quoted))
@@ -240,12 +292,29 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 			}
 		}
 	}
+	m.Hide = replacer(d.secretNames())
+	saved := false
+	keep := func(m *appmap.Map) {
+		onDisk := map[string]bool{}
+		if disk, err := appmap.Load(path); err == nil && (!a.Fresh || saved) {
+			m.TakeGivenNames(disk)
+			for _, s := range disk.Screens {
+				onDisk[s.ID] = true
+			}
+		}
+		if before != nil {
+			m.KeepNames(before, onDisk)
+		}
+		saved = true
+	}
 	opt.Checkpoint = func(m *appmap.Map) {
 		m.Finish()
+		keep(m)
 		m.Save(path)
 	}
 	c := appmap.NewCrawler(m, dev, opt)
 	crawlErr := c.Crawl(ctx)
+	keep(m)
 	if len(m.Screens) > 0 {
 		if err := m.Save(path); err != nil {
 			return fail(1, "%v", err)
@@ -254,7 +323,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if crawlErr != nil {
 		return fail(1, "%v", crawlErr)
 	}
-	text := m.Headline() + "\n"
+	text := kept + m.Headline() + "\n"
 	if why := c.Stopped(); why != "" {
 		text += "stopped early: " + why + " (run tb map again to continue)\n"
 	}

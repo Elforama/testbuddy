@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -97,12 +98,41 @@ func (m *Map) Detail(s *Screen) string {
 	if s.Unreachable != "" {
 		fmt.Fprintf(&b, "could not get back to it: %s\n", firstLine(s.Unreachable))
 	}
+	var from []string
+	for _, e := range m.Edges {
+		if o := m.Screen(e.From); e.To == s.ID && e.From != s.ID && e.Kind != "back" && o != nil {
+			via := fmt.Sprintf("%s %q", e.Kind, e.Label)
+			if e.Label == "" && len(e.Steps) > 0 {
+				via = e.Steps[len(e.Steps)-1]
+			}
+			from = append(from, fmt.Sprintf("%s %s (%s)", o.ID, o.Names.Display, via))
+		}
+	}
+	if len(from) > 5 {
+		from = append(from[:5:5], fmt.Sprintf("and %d more", len(from)-5))
+	}
+	if len(from) > 0 {
+		fmt.Fprintf(&b, "reached from: %s\n", strings.Join(from, ", "))
+	}
 	b.WriteString("path from launch:\n")
 	for _, st := range append(append([]string(nil), m.Start...), s.Path...) {
 		fmt.Fprintf(&b, "  - %s\n", st)
 	}
 	b.WriteString("actions:\n")
+	folded := map[string][]string{}
+	var order []string
 	for _, a := range s.Actions {
+		if a.Status == StatusSampled || a.Status == StatusInherited {
+			key := a.Status
+			if t := m.Screen(a.To); t != nil {
+				key += " -> " + t.ID + " " + t.Names.Display
+			}
+			if folded[key] == nil {
+				order = append(order, key)
+			}
+			folded[key] = append(folded[key], strconv.Quote(a.Label))
+			continue
+		}
 		line := fmt.Sprintf("  %-9s %s %q", a.Status, a.Kind, a.Label)
 		if t := m.Screen(a.To); t != nil && a.Status == StatusDone {
 			if t.ID == s.ID {
@@ -110,11 +140,20 @@ func (m *Map) Detail(s *Screen) string {
 			} else {
 				line += " -> " + t.ID + " " + t.Names.Display
 			}
+			line += "  " + a.Selector
 		}
 		if a.Status == StatusFailed && a.Note != "" {
 			line += " (" + firstLine(a.Note) + ")"
 		}
 		b.WriteString(line + "\n")
+	}
+	for _, key := range order {
+		labels := folded[key]
+		shown := labels
+		if len(shown) > 3 {
+			shown = append(shown[:3:3], "...")
+		}
+		fmt.Fprintf(&b, "  %d %s: %s\n", len(labels), key, strings.Join(shown, ", "))
 	}
 	b.WriteString("screen:\n")
 	for _, l := range strings.Split(strings.TrimRight(s.Listing, "\n"), "\n") {

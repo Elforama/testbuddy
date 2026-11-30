@@ -48,6 +48,19 @@ func splitWords(text string) ([]string, error) {
 	return words, nil
 }
 
+func mapToolArgs(words []string) []string {
+	for _, w := range words {
+		switch w {
+		case "show", "find", "name", "alias", "path", "leads", "diff", "cover", "where", "go", "check", "help", "--time", "-h", "--help":
+			return words
+		}
+		if strings.HasPrefix(w, "--time=") {
+			return words
+		}
+	}
+	return append(words, "--time", "10m")
+}
+
 func mapTool(ctx context.Context, text string) daemon.Response {
 	words, err := splitWords(text)
 	if err != nil {
@@ -57,7 +70,7 @@ func mapTool(ctx context.Context, text string) daemon.Response {
 	if err != nil {
 		return daemon.Response{Exit: 1, Text: err.Error()}
 	}
-	cmd := exec.CommandContext(ctx, self, append([]string{"map"}, words...)...)
+	cmd := exec.CommandContext(ctx, self, append([]string{"map"}, mapToolArgs(words)...)...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err = cmd.Run()

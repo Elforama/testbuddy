@@ -3,7 +3,9 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,5 +85,185 @@ func TestMapCommandsNeedAMapAndTheRightApp(t *testing.T) {
 	resp, _ = call(t, s.appMap, map[string]any{"mode": "go", "app": "com.app", "screen": "checkout"}, dir)
 	if resp.Exit != 2 || !strings.Contains(resp.Text, `no screen called "checkout"`) {
 		t.Fatalf("an unknown screen: exit %d %q", resp.Exit, resp.Text)
+	}
+}
+
+func TestASecondDeviceCannotMapIntoTheFileAnotherCrawlIsWriting(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	path := appmap.DefaultPath(dir, "com.app", "android")
+	s.mapping[path] = true
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir)
+	if resp.OK || !strings.Contains(resp.Text, "being mapped") {
+		t.Fatalf("a second crawl into %s: %v %s", path, resp.OK, resp.Text)
+	}
+	delete(s.mapping, path)
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir); !resp.OK {
+		t.Fatalf("once the first is done: %s", resp.Text)
+	}
+	if len(s.mapping) != 0 {
+		t.Fatalf("the crawl left %v marked", s.mapping)
+	}
+}
+
+func TestMapInputsTakeSecretsByNameAndTheMapKeepsOnlyTheName(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(append(mapSettingsScreen(), item{class: "android.widget.EditText", hint: "Password", id: "com.app:id/pw", top: 400},
+		label("Signed in with hunter2", 500))...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	inputs := filepath.Join(dir, "inputs.yaml")
+	if err := os.WriteFile(inputs, []byte("password: ${TB_MAP_PW}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "inputs": inputs,
+		"secrets": map[string]string{"TB_MAP_PW": "hunter2"}}, dir)
+	if !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	if !slices.Contains(f.typed, "hunter2") {
+		t.Fatalf("typed %q, want the secret's value", f.typed)
+	}
+	data, err := os.ReadFile(appmap.DefaultPath(dir, "com.app", "android"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "hunter2") || !strings.Contains(string(data), "${TB_MAP_PW}") {
+		t.Fatalf("the map holds the value, or not the name:\n%s", data)
+	}
+}
+
+func TestMapTakesTheAppFromTheMapNotFromWhatIsInFront(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	f.fg = "com.android.launcher"
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl"}, dir)
+	if resp.Exit != 2 || !strings.Contains(resp.Text, "--app") {
+		t.Fatalf("a crawl without --app: exit %d %q", resp.Exit, resp.Text)
+	}
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir); !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	s = New()
+	addDev(s, f, "")
+	f.fg = "com.android.launcher"
+	f.onLaunch = func() {
+		f.mu.Lock()
+		f.fg = "com.app"
+		f.mu.Unlock()
+	}
+	resp, _ = call(t, s.appMap, map[string]any{"mode": "go", "screen": "Settings"}, dir)
+	if !resp.OK || !strings.Contains(resp.Text, "Settings") {
+		t.Fatalf("go with the launcher in front: exit %d %q", resp.Exit, resp.Text)
+	}
+}
+
+func TestAFreshCrawlKeepsTheNamesAndAliasesGivenToItsScreens(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir)
+	path := appmap.DefaultPath(dir, "com.app", "android")
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Screens[0].Names.Given = []string{"Preferences"}
+	m.Screens[0].Names.Aliases = []string{"options"}
+	m.Rename()
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "fresh": true}, dir); !resp.OK {
+		t.Fatalf("fresh crawl: %s", resp.Text)
+	}
+	if m, err = appmap.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if n := m.Screens[0].Names; n.Display != "Preferences" || !slices.Contains(n.Aliases, "options") {
+		t.Fatalf("after --fresh: %+v", n)
+	}
+}
+
+func TestAStartFlowIsSavedRelativeAndAResumeSaysItIsKept(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "flows"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "flows", "login.yaml"), []byte("appId: com.app\n---\n- waitForAnimationToEnd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "startFlow": "flows/login.yaml"}, dir); !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	m, err := appmap.Load(appmap.DefaultPath(dir, "com.app", "android"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(m.Start, "|"); got != `launchApp|runFlow: "flows/login.yaml"` {
+		t.Fatalf("start %q", got)
+	}
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "clearState": true}, dir)
+	if !resp.OK || !strings.Contains(resp.Text, "--fresh") {
+		t.Fatalf("a resume with --clear-state should say it keeps the saved start: %s", resp.Text)
+	}
+}
+
+func TestAnAliasAddedWhileACrawlRunsIsKept(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir)
+	path := appmap.DefaultPath(dir, "com.app", "android")
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range m.Screens[0].Actions {
+		if a.Label == "Wi-Fi" {
+			a.Status = appmap.StatusPending
+		}
+	}
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	f.onLaunch = func() {
+		m, err := appmap.Load(path)
+		if err != nil {
+			return
+		}
+		if _, err := m.AddAliases(m.Screens[0], []string{"options"}); err == nil {
+			m.Save(path)
+		}
+	}
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir); !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	if m, err = appmap.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(m.Screens[0].Names.Aliases, "options") {
+		t.Fatalf("the crawl's save dropped an alias added meanwhile: %+v", m.Screens[0].Names)
 	}
 }

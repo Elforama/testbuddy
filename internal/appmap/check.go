@@ -24,9 +24,12 @@ type CheckReport struct {
 	Failed      int         `json:"failed"`
 	Unreachable int         `json:"unreachable"`
 	Lines       []CheckLine `json:"lines"`
+	Stopped     string      `json:"stopped,omitempty"`
 }
 
-func (r *CheckReport) Passed() bool { return r.Changed+r.Failed+r.Unreachable == 0 }
+func (r *CheckReport) Passed() bool {
+	return r.Changed+r.Failed+r.Unreachable == 0 && r.Stopped == ""
+}
 
 func (r *CheckReport) Text() string {
 	var b strings.Builder
@@ -44,6 +47,9 @@ func (r *CheckReport) Text() string {
 		}
 	}
 	fmt.Fprintf(&b, "%d edges ok, %d changed, %d failed, %d screens not reached\n", r.OK, r.Changed, r.Failed, r.Unreachable)
+	if r.Stopped != "" {
+		fmt.Fprintf(&b, "stopped early: %s; the screens after it were not checked\n", r.Stopped)
+	}
 	return b.String()
 }
 
@@ -52,7 +58,16 @@ func (c *Crawler) Check(ctx context.Context) *CheckReport {
 	m := c.Map
 	c.at = nil
 	for _, s := range m.Screens {
-		if s.Kind == KindExternal || ctx.Err() != nil {
+		switch {
+		case ctx.Err() != nil:
+			rep.Stopped = "stopped"
+		case !c.Opt.Deadline.IsZero() && time.Now().After(c.Opt.Deadline):
+			rep.Stopped = "the time budget ran out"
+		}
+		if rep.Stopped != "" {
+			break
+		}
+		if s.Kind == KindExternal {
 			continue
 		}
 		edges := m.EdgesFrom(s.ID)
@@ -65,7 +80,7 @@ func (c *Crawler) Check(ctx context.Context) *CheckReport {
 				break
 			}
 			want := m.Screen(e.To)
-			if want == nil || lost {
+			if want == nil || lost || e.Kind == "back" {
 				continue
 			}
 			line := CheckLine{From: s.Names.Display, Action: e.Label, Want: want.Names.Display}

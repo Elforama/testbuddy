@@ -2,12 +2,15 @@ package appmap
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elforama/testbuddy/internal/flow"
 	"github.com/elforama/testbuddy/internal/look"
@@ -697,5 +700,432 @@ func TestAnAliasKeepsItsScreenWhenALaterScreenTakesTheName(t *testing.T) {
 	help.Names.Aliases = append(help.Names.Aliases, settings.ID)
 	if got, err := m.Resolve(settings.ID); err != nil || got != settings {
 		t.Fatalf("Resolve(%s) = %v, %v; an id beats another screen's alias", settings.ID, got, err)
+	}
+}
+
+func TestANameThatFitsNoScreenListsCandidatesAndHowToAliasOne(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	settings := screenNamed(t, m, "Settings")
+	_, err := m.Resolve("shopping basket")
+	if err == nil {
+		t.Fatal("shopping basket resolved")
+	}
+	msg := err.Error()
+	for _, want := range []string{settings.ID + "  Settings", "Wi-Fi", `tb map alias "shopping basket" --screen `} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the miss does not show %q:\n%s", want, msg)
+		}
+	}
+	_, err = m.Resolve("o")
+	if amb, ok := err.(*Ambiguous); !ok || len(amb.Candidates()) == 0 {
+		t.Fatalf("a miss has no candidates: %v", err)
+	}
+}
+
+func TestDenyRulesCatchDestructiveButtonsByAnyWordOrIdAndWhileDisabled(t *testing.T) {
+	f := shop()
+	f.screen("account", title("Account"), button("back", "Back"), label("plan", "Plan: Free"),
+		plainButton("Yes, delete"), button("btn_delete", "🗑"), button("removeItem", ""),
+		button("reset_password", "Forgot password?"), plainButton("Can you send me the file today?"),
+		field("card", "Card number"), widget{id: "pay", text: "Pay now", tap: true, off: true})
+	f.link("account", "pay", "home")
+	m, _ := crawl(t, f, Options{Back: true, Deny: DefaultDeny, Inputs: AutoInputs()})
+	account := screenNamed(t, m, "Account")
+	for _, label := range []string{"Yes, delete", "🗑", "#removeItem", "Pay now"} {
+		if a := actionOn(t, account, label); a.Status != StatusDenied {
+			t.Errorf("%s: status %s, want denied", label, a.Status)
+		}
+	}
+	for _, key := range []string{"account/btn_delete", "account/removeItem", "account/pay"} {
+		if n := f.tapped(key); n != 0 {
+			t.Errorf("%s tapped %d times", key, n)
+		}
+	}
+	if n := f.tapped("account/Yes, delete"); n != 0 {
+		t.Errorf("Yes, delete tapped %d times", n)
+	}
+	for _, label := range []string{"Forgot password?", "Can you send me the file today?"} {
+		if a := actionOn(t, account, label); a.Status == StatusDenied {
+			t.Errorf("%s was denied: it names where it goes, or is a long text", label)
+		}
+	}
+}
+
+func TestATabThatShowsOnlyTheSharedTabBarIsItsOwnScreen(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Shop"), button("tab_home", "Home"), button("tab_saved", "Saved"), button("tab_you", "You"),
+		button("open_catalog", "Catalog"), button("open_help", "Help"), button("open_deals", "Deals"))
+	f.screen("saved", title("Saved"), label("", "Nothing saved yet"), button("tab_home", "Home"), button("tab_saved", "Saved"), button("tab_you", "You"))
+	f.screen("catalog", title("Catalog"), button("back", "Back"), label("", "Kettle"))
+	f.screen("help", title("Help"), button("back", "Back"), label("", "FAQ"))
+	f.screen("deals", title("Deals"), button("back", "Back"), label("", "None today"))
+	f.screen("you", title("You"), button("back", "Back"), label("", "Profile"))
+	f.link("home", "tab_saved", "saved")
+	f.link("home", "tab_you", "you")
+	f.link("home", "open_catalog", "catalog")
+	f.link("home", "open_help", "help")
+	f.link("home", "open_deals", "deals")
+	f.link("saved", "tab_home", "home")
+	f.link("saved", "tab_you", "you")
+	for _, s := range []string{"catalog", "help", "deals", "you"} {
+		f.link(s, "back", "<back>")
+	}
+	m, _ := crawl(t, f, Options{Back: true})
+	if s := m.Root(); s.Names.Display != "Shop" {
+		t.Fatalf("root %q", s.Names.Display)
+	}
+	for _, s := range m.Screens {
+		if s.Names.Display == "Saved" && s.Kind == KindScreen {
+			return
+		}
+	}
+	t.Fatalf("the Saved tab was folded into Shop:\n%s", m.Summary(true))
+}
+
+func TestARowWhoseScreenShowsOnlyTheTabBarIsNotTheListItself(t *testing.T) {
+	f := newFakeApp()
+	tabs := []widget{button("tab_home", "Home"), button("tab_you", "You")}
+	home := []widget{title("Shop")}
+	for i := 1; i <= 4; i++ {
+		home = append(home, button(fmt.Sprintf("item_%d", i), fmt.Sprintf("Item %d", i)))
+		f.link("home", fmt.Sprintf("item_%d", i), fmt.Sprintf("detail%d", i))
+		f.screen(fmt.Sprintf("detail%d", i), append([]widget{title(fmt.Sprintf("Item %d", i)), label("", "In stock")}, tabs...)...)
+	}
+	f.screen("home", append(home, tabs...)...)
+	m, _ := crawl(t, f, Options{Back: true})
+	if r := m.Root(); r.Names.Display != "Shop" || r.TitleVaries {
+		t.Fatalf("the list became %q (title varies %v):\n%s", r.Names.Display, r.TitleVaries, m.Summary(false))
+	}
+	if screens, _, _, _ := m.count(); screens < 2 {
+		t.Fatalf("the item screen was folded into the list:\n%s", m.Summary(false))
+	}
+}
+
+func TestAPagerThatRetitlesTheSameScreenIsMappedOnce(t *testing.T) {
+	f := newFakeApp()
+	months := []string{"January", "February", "March", "April", "May", "June", "July", "August"}
+	f.screen("home", title("Home"), button("open_cal", "Calendar"))
+	f.link("home", "open_cal", "m0")
+	for i, name := range months {
+		f.screen(fmt.Sprintf("m%d", i), title(name+" 2026"), button("back", "Back"), button("next", "Next month"), button("today", "Today"))
+		f.link(fmt.Sprintf("m%d", i), "back", "<back>")
+		if i+1 < len(months) {
+			f.link(fmt.Sprintf("m%d", i), "next", fmt.Sprintf("m%d", i+1))
+		}
+	}
+	m, _ := crawl(t, f, Options{Back: true})
+	if screens, _, _, _ := m.count(); screens > 3 {
+		t.Fatalf("a month pager mapped as %d screens:\n%s", screens, m.Summary(false))
+	}
+}
+
+func TestPastTheStateLimitTheCrawlKnowsItIsNotOnTheScreen(t *testing.T) {
+	f := newFakeApp()
+	home := []widget{title("Home")}
+	for _, w := range []string{"rename", "sort", "filter", "share", "export", "print", "copy", "move", "tag"} {
+		home = append(home, button("open_"+w, "Open "+w))
+		f.dialog(w, "home", title("About "+w), button(w+"_keep", "Keep"), button(w+"_more", "More on "+w))
+		f.link("home", "open_"+w, w)
+		f.link(w, w+"_keep", "<back>")
+	}
+	f.screen("home", home...)
+	m, _ := crawl(t, f, Options{Back: true})
+	for _, a := range m.Root().Actions {
+		if a.Status == StatusFailed {
+			t.Errorf("%s failed: %s", a.Label, a.Note)
+		}
+	}
+	for _, e := range m.Edges {
+		if e.From == m.Root().ID && e.To == m.Root().ID && e.Kind == "tap" {
+			t.Errorf("a dialog past the limit was recorded as staying on Home: %q", e.Steps)
+		}
+	}
+	if _, overlays, _, _ := m.count(); overlays != 6 {
+		t.Fatalf("want 6 overlays, the limit, got %d:\n%s", overlays, m.Summary(true))
+	}
+}
+
+func TestAViewWithNothingToReadIsOneScreenWhereverItIsReachedFrom(t *testing.T) {
+	f := shop()
+	f.screen("game", widget{})
+	f.screen("help", title("Help"), button("back", "Back"), button("play_help", "Play the demo"))
+	f.link("home", "open_catalog", "game")
+	f.link("help", "play_help", "game")
+	f.link("game", "", "<back>")
+	m, _ := crawl(t, f, Options{Back: true})
+	blank := 0
+	for _, s := range m.Screens {
+		if len(s.Core) == 0 && s.Kind != KindExternal {
+			blank++
+		}
+	}
+	if blank != 1 {
+		t.Fatalf("want one blank screen, got %d:\n%s", blank, m.Summary(true))
+	}
+}
+
+func TestARunAfterAFailedTapTriesItAgain(t *testing.T) {
+	f := shop()
+	f.fail["settings/wifi"] = true
+	f.fail["home/open_help"] = true
+	m, _ := crawl(t, f, Options{Back: true})
+	if a := actionOn(t, screenNamed(t, m, "Settings"), "Wi-Fi"); a.Status != StatusFailed {
+		t.Fatalf("first run: Wi-Fi %s", a.Status)
+	}
+	f.fail = map[string]bool{}
+	resume(t, f, m, Options{Back: true})
+	if a := actionOn(t, screenNamed(t, m, "Settings"), "Wi-Fi"); a.Status == StatusFailed {
+		t.Fatalf("the second run did not try Wi-Fi again: %s", a.Note)
+	}
+	screenNamed(t, m, "Help")
+}
+
+func TestARunAfterAScreenWasUnreachableExploresItAgain(t *testing.T) {
+	f := shop()
+	m, _ := crawl(t, f, Options{Back: true, MaxActions: 3})
+	settings := screenNamed(t, m, "Settings")
+	settings.Unreachable = "its path now ends on another screen"
+	resume(t, f, m, Options{Back: true})
+	if settings.Unreachable != "" || settings.Pending() != 0 {
+		t.Fatalf("Settings was not explored again: unreachable %q, %d pending", settings.Unreachable, settings.Pending())
+	}
+	screenNamed(t, m, "Account")
+}
+
+func TestSaveReplacesTheMapAndLeavesNoTempFile(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	dir := t.TempDir()
+	path := filepath.Join(dir, "map.json")
+	for i := 0; i < 2; i++ {
+		if err := m.Save(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
+		t.Fatalf("temp files left: %q", left)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o644 {
+		t.Fatalf("mode %v", info.Mode().Perm())
+	}
+}
+
+func TestDiffOfAMapWithRowsToDifferentScreensAgainstItselfIsEmpty(t *testing.T) {
+	f := newFakeApp()
+	home := []widget{title("Home")}
+	for i, name := range []string{"Inbox", "Outbox", "Archive", "Spam"} {
+		id := fmt.Sprintf("item_%d", i+1)
+		home = append(home, button(id, name))
+		f.screen(name, title(name), button("back", "Back"), label(strings.ToLower(name)+"_body", "Body of "+name))
+		f.link("home", id, name)
+		f.link(name, "back", "<back>")
+	}
+	f.screen("home", home...)
+	m, _ := crawl(t, f, Options{Back: true})
+	if !Diff(m, m).Empty() {
+		t.Fatalf("a map differs from itself:\n%s", Diff(m, m).Text())
+	}
+}
+
+func TestDiffKeepsARowWhenItsListGrows(t *testing.T) {
+	inbox := func(rows ...string) *Map {
+		m := New(fakePkg, "android", []string{"launchApp"})
+		home := &Screen{ID: "s1", Kind: KindScreen, Names: Names{Display: "Home"}}
+		for _, r := range rows {
+			home.Actions = append(home.Actions, &Action{Label: r, Kind: "Button", Feature: "rows:mail", Status: StatusPending})
+		}
+		m.Screens = []*Screen{home}
+		return m
+	}
+	if text := Diff(inbox("Inbox"), inbox("Inbox", "Spam")).Text(); strings.Contains(text, `- Button "Inbox"`) || !strings.Contains(text, `+ Button "Spam"`) {
+		t.Fatalf("diff of a list that grew:\n%s", text)
+	}
+}
+
+func TestATapThatNavigatesLateIsRecordedWhereItLeads(t *testing.T) {
+	f := shop()
+	f.slow = map[string]int{"home/open_settings": 3}
+	m, _ := crawl(t, f, Options{Back: true})
+	shop := screenNamed(t, m, "Shop")
+	if a := actionOn(t, shop, "Settings"); a.To != screenNamed(t, m, "Settings").ID {
+		t.Fatalf("Settings leads to %q:\n%s", a.To, m.Summary(true))
+	}
+	for _, a := range shop.Actions {
+		if a.Status == StatusFailed {
+			t.Errorf("%s failed: %s", a.Label, a.Note)
+		}
+	}
+}
+
+func TestALaunchThatLandsOnAnotherScreenDoesNotChangeTheExpectedOne(t *testing.T) {
+	f := shop()
+	m, c := crawl(t, f, Options{Back: true})
+	settings := screenNamed(t, m, "Settings")
+	core := strings.Join(settings.Core, ",")
+	f.screen("settings", title("Session expired"), button("back", "Back"), button("wifi", "Wi-Fi"),
+		button("open_account", "Account"), button("sign_again", "Sign in again"))
+	err := c.GoTo(context.Background(), settings)
+	if got := strings.Join(settings.Core, ","); got != core || len(settings.Extra) != 0 {
+		t.Fatalf("arriving on another screen changed Settings: core %s -> %s, extra %q (err %v)", core, got, settings.Extra, err)
+	}
+}
+
+func TestARouteNeverUsesABackRecordedUnderAnotherHistory(t *testing.T) {
+	m := New(fakePkg, "android", []string{"launchApp"})
+	for _, id := range []string{"s1", "s2", "s3"} {
+		m.Screens = append(m.Screens, &Screen{ID: id, Kind: KindScreen, Names: Names{Display: id}})
+	}
+	m.Edges = []*Edge{
+		{From: "s1", To: "s2", Steps: []string{`tapOn: {id: "open"}`}, Kind: "tap"},
+		{From: "s2", To: "s3", Steps: []string{"back"}, Kind: "back"},
+	}
+	if route, err := m.Route(m.Screen("s1"), m.Screen("s3")); err == nil {
+		t.Fatalf("a back recorded from another history became a route: %d hops", len(route))
+	}
+	if route, err := m.Route(m.Screen("s2"), m.Screen("s3")); err == nil {
+		t.Fatalf("a path --from s2 used its recorded back: %d hops", len(route))
+	}
+}
+
+func TestCheckDoesNotReplayABackRecordedUnderAnotherHistory(t *testing.T) {
+	f := shop()
+	m, _ := crawl(t, f, Options{Back: true})
+	account, help := screenNamed(t, m, "Account"), screenNamed(t, m, "Help")
+	for _, e := range m.EdgesFrom(account.ID) {
+		if e.Kind == "back" {
+			e.To = help.ID
+		}
+	}
+	if rep := checker(m, f).Check(context.Background()); !rep.Passed() {
+		t.Fatalf("a back recorded from another history failed the check:\n%s", rep.Text())
+	}
+}
+
+func TestCoverDoesNotGuessWhereAnUnknownTapLed(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	cmds, err := flow.ParseCommands("", []byte("- launchApp\n- tapOn: Mystery promo\n- tapOn: {id: back}\n- tapOn: {id: open_account}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cov := m.Cover([]*flow.Flow{{Commands: cmds}})
+	if cov.Unresolved != 2 {
+		t.Fatalf("the unknown tap and the Back that many screens have should both be unresolved: %+v", cov)
+	}
+	if slices.Contains(cov.Missing, "Account") {
+		t.Fatalf("open_account is on one screen only, so the flow is back on the map there: %+v", cov)
+	}
+}
+
+func TestCoverStaysOnAScreenAfterTappingItsField(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	cmds, err := flow.ParseCommands("", []byte("- launchApp\n- tapOn: {id: open_signin}\n- tapOn: {id: email}\n- inputText: a@b.c\n- tapOn: {id: back}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cov := m.Cover([]*flow.Flow{{Commands: cmds}})
+	if cov.Unresolved != 1 || cov.EdgesHit < 2 {
+		t.Fatalf("after the field, Back on the sign-in screen should still resolve: %+v", cov)
+	}
+}
+
+func TestAStateDoesNotTapAgainWhatItsScreenHasBelowTheFold(t *testing.T) {
+	f := shop()
+	help := []widget{title("Help"), button("back", "Back"), button("docs_link", "Open docs"), button("expand", "Show more"),
+		onPage(1, button("contact", "Contact us")), onPage(1, label("version", "Version 1"))}
+	f.screen("help", help...)
+	f.screen("help_more", append(append([]widget{}, help...), label("faq", "More answers"))...)
+	f.link("help", "expand", "help_more")
+	f.link("help_more", "contact", "contact")
+	m, _ := crawl(t, f, Options{Back: true})
+	if n := f.tapped("help_more/contact"); n != 0 {
+		t.Fatalf("the state tapped its screen's Contact us again %d times:\n%s", n, m.Summary(true))
+	}
+}
+
+func TestGoFromWhereTheDeviceIsSkipsTheRelaunch(t *testing.T) {
+	f := shop()
+	m, c := crawl(t, f, Options{Back: true})
+	f.Run(context.Background(), []string{"launchApp", `tapOn: {id: "open_settings"}`})
+	launches := func() int {
+		n := 0
+		for _, r := range f.runs {
+			if slices.Contains(r, "launchApp") {
+				n++
+			}
+		}
+		return n
+	}
+	before := launches()
+	for _, name := range []string{"Settings", "Account"} {
+		if err := c.GoTo(context.Background(), screenNamed(t, m, name)); err != nil {
+			t.Fatalf("go %s: %v", name, err)
+		}
+	}
+	if n := launches() - before; n != 0 {
+		t.Fatalf("relaunched %d times to reach a screen the device was on, or one tap from it", n)
+	}
+	f.link("settings", "open_account", "help")
+	f.Run(context.Background(), []string{"launchApp"})
+	err := c.GoTo(context.Background(), screenNamed(t, m, "Account"))
+	if err == nil || !strings.Contains(err.Error(), "Help") {
+		t.Fatalf("a path that ends elsewhere should name where: %v", err)
+	}
+}
+
+func TestScreenDetailFoldsRepeatedRowsAndShowsWhereItIsReachedFrom(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	catalog := screenNamed(t, m, "Catalog")
+	text := m.Detail(catalog)
+	if n := strings.Count(text, "sampled"); n != 1 {
+		t.Fatalf("want the sampled rows on one line, got %d:\n%s", n, text)
+	}
+	for _, want := range []string{"reached from: s1 Shop (tap \"Catalog\")", `{id: "item_1"}`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("detail lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestNamesMatchWithOrWithoutTheirSpaces(t *testing.T) {
+	f := shop()
+	f.screen("signin", title("Login"), button("back", "Back"), field("email", "Email"), button("continue", "Continue"))
+	m, _ := crawl(t, f, Options{Back: true})
+	login := screenNamed(t, m, "Login")
+	if got, err := m.Resolve("log in"); err != nil || got != login {
+		t.Fatalf("Resolve(log in) = %v, %v", got, err)
+	}
+	if _, err := m.AddAliases(screenNamed(t, m, "Help"), []string{"log-in"}); err == nil {
+		t.Fatal("log-in names Login already")
+	}
+	if _, err := m.AddAliases(login, []string{"s40"}); err == nil {
+		t.Fatal("an alias shaped like a screen id was taken; a later crawl's s40 would shadow it")
+	}
+}
+
+func TestAutoInputsMatchWholeWordsOfAField(t *testing.T) {
+	in := AutoInputs()
+	cases := map[string]string{
+		"shipping_address": "test", "message": "test", "hotel_name": "Test User", "last_update": "test",
+		"pin": "Test-1234", "userEmail": "tester@example.com", "phone_tel": "5550100", "birth_date": "2026-01-15",
+		"edtemail": "tester@example.com", "txtpassword": "Test-1234", "phonenumber": "5550100", "zipcode": "94103",
+		"postcode": "94103", "pin_code": "94103", "otpcode": "42", "passcode": "Test-1234",
+	}
+	for id, want := range cases {
+		if got, _ := in.For(&Action{ID: id}); got != want {
+			t.Errorf("%s: %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestACheckCutShortByItsTimeSaysSo(t *testing.T) {
+	f := shop()
+	m, _ := crawl(t, f, Options{Back: true})
+	c := checker(m, f)
+	c.Opt.Deadline = time.Now().Add(-time.Second)
+	rep := c.Check(context.Background())
+	if rep.Stopped == "" || rep.Passed() || !strings.Contains(rep.Text(), "stopped early") {
+		t.Fatalf("a check past its time reads as complete:\n%s", rep.Text())
 	}
 }

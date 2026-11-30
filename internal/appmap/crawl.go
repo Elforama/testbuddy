@@ -2,8 +2,10 @@ package appmap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,7 +38,13 @@ type Options struct {
 	Sleep      func(context.Context, time.Duration)
 }
 
-var DefaultDeny = regexp.MustCompile(`(?i)^\W*(delete|remove|erase|pay|buy|purchase|place order|order now|send|sign ?out|log ?out|reset|unsubscribe|deactivate|close account|uninstall|clear all|clear data|wipe)\b`)
+const denyWords = `delete|remove|erase|pay|buy|purchase|place order|order now|send|sign ?out|log ?out|reset|unsubscribe|deactivate|close account|uninstall|clear all|clear data|wipe`
+
+var DefaultDeny = regexp.MustCompile(`(?i)^\W*(` + denyWords + `)\b`)
+
+var shortDeny = regexp.MustCompile(`(?i)\b(` + denyWords + `)\b`)
+
+var hasLetter = regexp.MustCompile(`\pL`)
 
 var backLike = regexp.MustCompile(`(?i)^(back|backbutton|header[-_ ]?back|nav[-_ ]?back|navigate up|close|dismiss|cancel)$`)
 
@@ -48,7 +56,6 @@ type Crawler struct {
 	at       *Screen
 	top      bool
 	done     int
-	started  time.Time
 	sinceCkp int
 	stopped  string
 }
@@ -146,7 +153,7 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 			break
 		}
 		nv := Extract(next)
-		same := strings.Join(nv.Features, "\n") == strings.Join(v.Features, "\n")
+		same := slices.Equal(nv.Features, v.Features)
 		l, v = next, nv
 		if same {
 			break
@@ -183,22 +190,31 @@ func (c *Crawler) after(ctx context.Context, from *Screen) (*look.Listing, *View
 	if err != nil || c.Map.isExternal(l) || c.Map.ScoreView(from, v) < SameScreen {
 		return l, v, err
 	}
-	c.Opt.Sleep(ctx, 400*time.Millisecond)
-	again, rerr := c.Dev.Read(ctx)
-	if rerr != nil {
-		return l, v, nil
-	}
-	if av := Extract(again); strings.Join(av.Features, "\n") != strings.Join(v.Features, "\n") {
-		return c.read(ctx)
+	for _, wait := range []time.Duration{400 * time.Millisecond, 800 * time.Millisecond} {
+		c.Opt.Sleep(ctx, wait)
+		again, rerr := c.Dev.Read(ctx)
+		if rerr != nil {
+			return l, v, nil
+		}
+		if av := Extract(again); !slices.Equal(av.Features, v.Features) {
+			return c.read(ctx)
+		}
 	}
 	return l, v, nil
 }
 
-func (c *Crawler) denied(label string) bool {
-	if c.Opt.Allow != nil && c.Opt.Allow.MatchString(label) {
+var idWordEdge = regexp.MustCompile(`([a-z0-9])([A-Z])|[_\-.]+`)
+
+func (c *Crawler) denied(label, id string) bool {
+	text := label
+	if !hasLetter.MatchString(label) {
+		text = idWordEdge.ReplaceAllString(id, "$1 $2")
+	}
+	if text == "" || (c.Opt.Allow != nil && (c.Opt.Allow.MatchString(label) || c.Opt.Allow.MatchString(text))) {
 		return false
 	}
-	return c.Opt.Deny.MatchString(label)
+	short := c.Opt.Deny == DefaultDeny && len(strings.Fields(text)) <= 4 && shortDeny.MatchString(text)
+	return short || c.Opt.Deny.MatchString(text)
 }
 
 func (c *Crawler) parts(l *look.Listing, v *View) ([]Element, []*Action) {
@@ -241,12 +257,12 @@ func (c *Crawler) parts(l *look.Listing, v *View) ([]Element, []*Action) {
 		switch {
 		case field:
 			a.Status = StatusInput
+		case c.denied(e.Label, el.ID):
+			a.Status = StatusDenied
 		case disabled:
 			a.Status = StatusDisabled
 		case strings.Contains(a.Selector, "point:"):
 			a.Status = StatusNoTarget
-		case c.denied(label):
-			a.Status = StatusDenied
 		}
 		acts = append(acts, a)
 	}
@@ -316,10 +332,13 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 	if m.isExternal(l) {
 		return c.recordExternal(l, from.Depth+1), false
 	}
+	if from.Kind == KindScreen && from.Names.Via != "" && from.Names.Via == a.Label && retitled(from, v) && m.Score(from, v.Features) >= SameScreen {
+		from.TitleVaries = true
+		return from, false
+	}
 	got := m.Match(v)
-	if x := got.Screen; x != nil && got.Score >= SameScreen && x != from && x.Kind == KindScreen && !x.TitleVaries &&
-		x.Heading != "" && v.Title != "" && norm(x.Heading) != norm(v.Title) && !c.leadsTo(from, a, x) {
-		if sampleKey(a) == "" || x.TitleMatters || !c.rowsAgree(from, a, x) {
+	if x := got.Screen; x != nil && got.Score >= SameScreen && x.Kind == KindScreen && retitled(x, v) && !c.leadsTo(from, a, x) {
+		if sampleKey(a) == "" || x == from || !c.rowsAgree(from, a, x) {
 			x.TitleMatters = true
 			got = m.Match(v)
 		} else {
@@ -331,7 +350,7 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 	}
 	kind, parent := KindScreen, (*Screen)(nil)
 	switch {
-	case m.partOf(from, v.Features) || v.Modal:
+	case v.Modal || (m.partOf(from, v.Features) && !retitled(from, v)):
 		parent = from
 	case got.Screen != nil && got.Screen.Kind != KindExternal && !got.Screen.TitleMatters && m.partOf(got.Screen, v.Features) &&
 		got.Screen.Heading != "" && norm(got.Screen.Heading) == norm(v.Title):
@@ -343,7 +362,7 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 			kind = KindOverlay
 		}
 		if c.states(parent) >= c.Opt.MaxStates {
-			return parent, false
+			return nil, false
 		}
 	}
 	path := append(append([]string(nil), from.Path...), steps...)
@@ -352,6 +371,10 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 		s.TitleMatters = true
 	}
 	return s, true
+}
+
+func retitled(s *Screen, v *View) bool {
+	return !s.TitleVaries && s.Heading != "" && v.Title != "" && norm(s.Heading) != norm(v.Title)
 }
 
 func (c *Crawler) rowsAgree(from *Screen, a *Action, to *Screen) bool {
@@ -425,7 +448,7 @@ func (c *Crawler) arrive(ctx context.Context, s *Screen) (bool, error) {
 		}
 		score := c.Map.ScoreView(s, v)
 		best = c.Map.Match(v)
-		if score >= SameScreen || (score >= ExpectedScreen && (best.Screen == s || best.Score-score < 0.1)) {
+		if score >= SameScreen || (score >= ExpectedScreen && !retitled(s, v) && (best.Screen == s || best.Score-score < 0.1)) {
 			if score < SameScreen {
 				c.soften(s, v)
 			}
@@ -469,6 +492,9 @@ func (c *Crawler) replay(ctx context.Context, s *Screen) error {
 		return err
 	}
 	if !ok {
+		if c.at != nil {
+			return fmt.Errorf("its path now ends on %s", c.name(c.at))
+		}
 		return fmt.Errorf("its path now ends on another screen")
 	}
 	return nil
@@ -519,6 +545,11 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 
 func (c *Crawler) GoTo(ctx context.Context, s *Screen) error {
 	c.at = nil
+	if _, v, err := c.read(ctx); err == nil {
+		if got := c.Map.Match(v); got.Screen != nil && got.Score >= SameScreen {
+			c.at, c.top = got.Screen, true
+		}
+	}
 	return c.goTo(ctx, s)
 }
 
@@ -590,6 +621,10 @@ func (c *Crawler) try(ctx context.Context, s *Screen, a *Action, before []string
 		return nil, err
 	}
 	t, fresh := c.classify(s, l, v, steps, a)
+	if t == nil {
+		c.at = nil
+		return nil, errStateLimit
+	}
 	c.Map.addEdge(s, t, steps, a.Label, kind)
 	c.at, c.top = t, t != s || (len(a.Reach) == 0 && len(before) == 0)
 	if t.Kind == KindExternal {
@@ -605,6 +640,8 @@ func (c *Crawler) try(ctx context.Context, s *Screen, a *Action, before []string
 	c.say("%s: tap %q: %s %s", c.name(s), a.Label, what, c.name(t))
 	return t, nil
 }
+
+var errStateLimit = errors.New("opens one more state or overlay of this screen than the map keeps")
 
 func (c *Crawler) comeBack(ctx context.Context, s, t *Screen, fromTop bool) {
 	if t == s || t.Kind == KindExternal || c.at != t {
@@ -690,6 +727,10 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 			}
 		}
 		t, err := c.try(ctx, s, a, nil, "tap")
+		if errors.Is(err, errStateLimit) {
+			a.Status, a.Note = StatusDone, err.Error()
+			continue
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -698,7 +739,7 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 			c.say("%s: tap %q failed: %v", c.name(s), a.Label, firstLine(err.Error()))
 			continue
 		}
-		a.Status, a.To = StatusDone, t.ID
+		a.Status, a.To, a.Note = StatusDone, t.ID, ""
 		c.comeBack(ctx, s, t, len(a.Reach) == 0)
 		c.checkpoint()
 	}
@@ -743,6 +784,12 @@ func (c *Crawler) scan(ctx context.Context, s *Screen) {
 	for _, a := range s.Actions {
 		have[a.Selector] = true
 	}
+	parentHas := map[string]bool{}
+	if parent := c.Map.Screen(s.Parent); parent != nil {
+		for _, a := range parent.Actions {
+			parentHas[a.Selector] = true
+		}
+	}
 	added := 0
 	for i := 0; i < c.Opt.MaxScrolls && !c.over(ctx); i++ {
 		if err := c.Dev.Run(ctx, []string{"scroll"}); err != nil {
@@ -777,6 +824,9 @@ func (c *Crawler) scan(ctx context.Context, s *Screen) {
 			}
 			have[a.Selector] = true
 			a.Reach = []string{"scrollUntilVisible: {element: " + a.Selector + ", direction: DOWN}"}
+			if a.Status == StatusPending && parentHas[a.Selector] && !strings.Contains(a.Selector, "index:") {
+				a.Status = StatusInherited
+			}
 			s.Actions = append(s.Actions, a)
 			added++
 			fresh++
@@ -857,10 +907,10 @@ func (c *Crawler) next() *Screen {
 }
 
 func (c *Crawler) Crawl(ctx context.Context) error {
-	c.started = time.Now()
+	started := time.Now()
 	m := c.Map
 	defer func() {
-		m.Stats.Seconds += time.Since(c.started).Seconds()
+		m.Stats.Seconds += time.Since(started).Seconds()
 		m.Finish()
 	}()
 	if len(m.Screens) == 0 {
@@ -875,8 +925,15 @@ func (c *Crawler) Crawl(ctx context.Context) error {
 		c.at, c.top = root, true
 		c.say("%s: the first screen, %d actions", c.name(root), root.Pending())
 	}
+	retried := false
 	for !c.over(ctx) {
 		s := c.next()
+		if s == nil && !retried {
+			retried = true
+			if m.retryFailed() > 0 {
+				continue
+			}
+		}
 		if s == nil {
 			break
 		}

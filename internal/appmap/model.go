@@ -43,7 +43,8 @@ type Map struct {
 	Edges    []*Edge   `json:"edges"`
 	Stats    Stats     `json:"stats"`
 
-	df map[string]int
+	df   map[string]int
+	Hide *strings.Replacer `json:"-"`
 }
 
 type Stats struct {
@@ -82,10 +83,8 @@ type Names struct {
 	Headings []string `json:"headings,omitempty"`
 	Via      string   `json:"via,omitempty"`
 	Route    string   `json:"route,omitempty"`
-	Role     string   `json:"role,omitempty"`
 	Given    []string `json:"given,omitempty"`
 	Aliases  []string `json:"aliases,omitempty"`
-	Model    []string `json:"model,omitempty"`
 }
 
 func (n Names) All() []string {
@@ -111,10 +110,6 @@ func (n Names) All() []string {
 	}
 	add(n.Via)
 	add(n.Route)
-	for _, g := range n.Model {
-		add(g)
-	}
-	add(n.Role)
 	return out
 }
 
@@ -181,14 +176,28 @@ func (m *Map) Save(path string) error {
 	if err != nil {
 		return err
 	}
+	if m.Hide != nil {
+		data = []byte(m.Hide.Replace(string(data)))
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	_, err = tmp.Write(append(data, '\n'))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o644)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -277,4 +286,30 @@ func (s *Screen) Pending() int {
 		}
 	}
 	return n
+}
+
+func (m *Map) retryFailed() int {
+	n := 0
+	for _, s := range m.Screens {
+		if s.Unreachable != "" {
+			s.Unreachable = ""
+			n++
+		}
+		for _, a := range s.Actions {
+			if a.Status == StatusFailed {
+				a.Status = StatusPending
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func (m *Map) TakeGivenNames(disk *Map) {
+	for _, d := range disk.Screens {
+		if s := m.Screen(d.ID); s != nil {
+			s.Names.Given, s.Names.Aliases = d.Names.Given, d.Names.Aliases
+		}
+	}
+	m.Rename()
 }
