@@ -678,3 +678,20 @@ func TestATitleScrolledPartlyAboveTheScreenStillNamesIt(t *testing.T) {
 		t.Fatalf("Title = %q, want Lists:\n%s", got, l.Text())
 	}
 }
+
+func TestAnAliasKeepsItsScreenWhenALaterScreenTakesTheName(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	settings := screenNamed(t, m, "Settings")
+	if _, err := m.AddAliases(settings, []string{"Checkout"}); err != nil {
+		t.Fatal(err)
+	}
+	help := screenNamed(t, m, "Help")
+	help.Names.Title = "Checkout"
+	m.Rename()
+	if got, err := m.Resolve("Checkout"); err != nil || got != settings {
+		t.Fatalf("Resolve(Checkout) = %v, %v; want the screen whose alias it is", got, err)
+	}
+	if _, err := m.AddAliases(help, []string{settings.ID}); err == nil {
+		t.Fatalf("an alias equal to another screen's id %s was taken", settings.ID)
+	}
+}

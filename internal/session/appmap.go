@@ -132,7 +132,6 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	}
 	path := mapPath(req.Cwd, a.File, app, platform)
 	dev := &mapDevice{d: d, cwd: req.Cwd, app: app}
-	d.runner.SetEnv(nil)
 
 	var m *appmap.Map
 	if !(a.Mode == "crawl" && a.Fresh) {

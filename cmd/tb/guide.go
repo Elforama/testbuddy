@@ -106,6 +106,7 @@ Know the app by its screens (tb map -h):
 - tb map leads <ACTION> --on SCREEN --to SCREEN [--run]   "does this button lead there?": the map's
                                   answer and the flow that proves it; --run runs it on the device
 - tb map where | tb map go <SCREEN>   the screen the device is on / take the device to a screen
+                                      (not recorded for tb save; tb go runs a saved path and is)
 - tb map check                    walk every mapped link again; lists what changed (exit 1)
                                   A name that fits several screens lists them and exits 2: pick one.
 

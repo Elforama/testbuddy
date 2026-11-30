@@ -285,7 +285,7 @@ screens are found, reached and asserted by name, without exploring again.
 | `tb map path <SCREEN> [--from SCREEN] [-o flow.yaml] [--run]` | A flow from launch to the screen: each step, then `assertVisible` on the anchor of the screen it reaches. |
 | `tb map leads <ACTION> --to SCREEN [--on SCREEN] [-o flow.yaml] [--run]` | "Does this button lead there?" Prints yes or no from the map (exit 0 or 1) and writes the flow that proves it: the path to the screen, the tap, the target's anchor. `--run` runs that flow on the device, and its result is the answer. |
 | `tb map where [-d alice] [--json]` | The mapped screen the device is on, with how sure it is, or "unknown screen" and the closest. |
-| `tb map go <SCREEN> [-d alice]` | Take the device to a screen (relaunch and its path), and check it arrived. |
+| `tb map go <SCREEN> [-d alice]` | Take the device to a screen (relaunch and its path), and check it arrived. Not recorded for `tb save`: `tb go` runs a saved path and is. |
 | `tb map check [-d alice] [--json]` | Walk every mapped link again. Lists links that now lead elsewhere, actions that are gone and screens it could not reach; exit 1 if any. |
 | `tb map diff <old.json> <new.json>` | Screens, actions and links added, removed or moved between two maps; exit 1 when they differ. |
 | `tb map cover <flows...>` | Which mapped screens and links the flows reach, read from the flow files (no device). |
