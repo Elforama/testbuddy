@@ -168,3 +168,15 @@ func TestALeadingDeviceGoesAfterTheSubcommandToo(t *testing.T) {
 		}
 	}
 }
+
+func TestMapGoAndCheckPassSplashToTheDaemon(t *testing.T) {
+	for _, mode := range []string{"go", "check"} {
+		a, err := parseArgs([]string{"Settings", "--splash"}, mapFlags...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if req := onDeviceRequest(mode, a); req["splash"] != true {
+			t.Errorf("tb map %s --splash sent %v", mode, req)
+		}
+	}
+}

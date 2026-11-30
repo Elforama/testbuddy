@@ -48,8 +48,8 @@ Read the map (no device):
 
 Use the map on a device:
   tb map where [-d DEVICE]               the screen the device is on
-  tb map go <SCREEN> [-d DEVICE]         take the device to a screen
-  tb map check [-d DEVICE]               walk every link again and report what changed
+  tb map go <SCREEN> [-d DEVICE]         take the device to a screen (--splash as for tb map)
+  tb map check [-d DEVICE]               walk every link again and report what changed (--splash too)
   path and leads take --run [-d DEVICE] to run the flow they wrote
 
 SCREEN is a screen's name, any of its other names, or its id (s12). When a name fits several
@@ -230,17 +230,22 @@ func mapCrawl(a *args) int {
 	return callDaemon("map", req)
 }
 
-func mapOnDevice(mode string, a *args) int {
+func onDeviceRequest(mode string, a *args) map[string]any {
 	req := deviceArgs(a)
 	req["mode"] = mode
+	req["splash"] = a.flag("splash")
 	if mode == "go" {
-		if len(a.pos) == 0 {
-			fmt.Fprintln(os.Stderr, "usage: tb map go <SCREEN> [-d DEVICE]")
-			return 2
-		}
 		req["screen"] = strings.Join(a.pos, " ")
 	}
-	return callDaemon("map", req)
+	return req
+}
+
+func mapOnDevice(mode string, a *args) int {
+	if mode == "go" && len(a.pos) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: tb map go <SCREEN> [-d DEVICE] [--splash]")
+		return 2
+	}
+	return callDaemon("map", onDeviceRequest(mode, a))
 }
 
 func mapShow(a *args, file string, m *appmap.Map) int {

@@ -458,9 +458,11 @@ func (c *Crawler) replay(ctx context.Context, s *Screen) error {
 		c.at = nil
 		return err
 	}
-	if _, _, err := c.launched(ctx); err != nil {
-		c.at = nil
-		return err
+	if len(s.Path) > 0 || c.Opt.Splash {
+		if _, _, err := c.launched(ctx); err != nil {
+			c.at = nil
+			return err
+		}
 	}
 	if len(s.Path) > 0 {
 		if err := c.Dev.Run(ctx, s.Path); err != nil {
