@@ -293,10 +293,19 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		}
 	}
 	m.Hide = replacer(d.secretNames())
+	saved := false
 	keep := func(m *appmap.Map) {
-		if before != nil {
-			m.KeepNames(before)
+		onDisk := map[string]bool{}
+		if disk, err := appmap.Load(path); err == nil && (!a.Fresh || saved) {
+			m.TakeGivenNames(disk)
+			for _, s := range disk.Screens {
+				onDisk[s.ID] = true
+			}
 		}
+		if before != nil {
+			m.KeepNames(before, onDisk)
+		}
+		saved = true
 	}
 	opt.Checkpoint = func(m *appmap.Map) {
 		m.Finish()

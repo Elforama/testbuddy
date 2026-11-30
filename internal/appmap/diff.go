@@ -91,8 +91,13 @@ func pairScreens(old, new *Map) map[string]*Screen {
 	return pair
 }
 
-func (m *Map) KeepNames(old *Map) {
+func (m *Map) KeepNames(old *Map, skip map[string]bool) {
 	pair := pairScreens(old, m)
+	for id, n := range pair {
+		if skip[n.ID] {
+			delete(pair, id)
+		}
+	}
 	for id, n := range pair {
 		if o := old.Screen(id); len(n.Names.Given) == 0 {
 			n.Names.Given = o.Names.Given

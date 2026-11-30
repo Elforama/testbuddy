@@ -55,7 +55,8 @@ Use the map on a device:
   tb map go <SCREEN> [-d DEVICE]         take the device to a screen
   tb map check [-d DEVICE]               walk every link again and report what changed
   where, go and check use the session's app, else the app of the map (--map, or the only one
-  here); a crawl needs --app or a session opened with one
+  here); a crawl needs --app or a session opened with one. --no-wait fails at once when the
+  device is busy with another command, as for tb do
   path and leads take --run [-d DEVICE] to run the flow they wrote
 
 SCREEN is a screen's name, any of its other names, or its id (s12). When a name fits several
@@ -72,7 +73,7 @@ var mapFlags = []flagSpec{
 	{[]string{"fresh"}, boolFlag}, {[]string{"no-back"}, boolFlag}, {[]string{"edges"}, boolFlag},
 	{[]string{"html"}, boolFlag}, {[]string{"screen"}, textFlag}, {[]string{"from"}, textFlag},
 	{[]string{"to"}, textFlag}, {[]string{"on"}, textFlag}, {[]string{"output", "o"}, textFlag},
-	{[]string{"run"}, boolFlag}, {[]string{"remove"}, boolFlag},
+	{[]string{"run"}, boolFlag}, {[]string{"remove"}, boolFlag}, noWaitFlag,
 }
 
 func seconds(text string) (int, error) {
@@ -233,6 +234,7 @@ func mapCrawl(a *args) int {
 	req["startFlow"] = a.str("start-flow")
 	req["clearState"] = a.flag("clear-state")
 	req["inputs"] = a.str("inputs")
+	noWait(a, req)
 	if file := a.str("inputs"); file != "" && file != "auto" {
 		data, err := os.ReadFile(file)
 		if err != nil {
@@ -261,6 +263,7 @@ func mapCrawl(a *args) int {
 func onDeviceRequest(mode string, a *args) map[string]any {
 	req := deviceArgs(a)
 	req["mode"] = mode
+	noWait(a, req)
 	if mode == "go" {
 		req["screen"] = strings.Join(a.pos, " ")
 	}

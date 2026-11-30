@@ -266,3 +266,13 @@ func TestTheMapToolGivesACrawlATimeLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestMapTakesNoWait(t *testing.T) {
+	a, err := parseArgs([]string{"go", "Settings", "--no-wait"}, mapFlags...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req := onDeviceRequest("go", a); req["no_wait"] != true {
+		t.Fatalf("request %v", req)
+	}
+}

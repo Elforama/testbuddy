@@ -226,3 +226,44 @@ func TestAStartFlowIsSavedRelativeAndAResumeSaysItIsKept(t *testing.T) {
 		t.Fatalf("a resume with --clear-state should say it keeps the saved start: %s", resp.Text)
 	}
 }
+
+func TestAnAliasAddedWhileACrawlRunsIsKept(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir)
+	path := appmap.DefaultPath(dir, "com.app", "android")
+	m, err := appmap.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range m.Screens[0].Actions {
+		if a.Label == "Wi-Fi" {
+			a.Status = appmap.StatusPending
+		}
+	}
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	f.onLaunch = func() {
+		m, err := appmap.Load(path)
+		if err != nil {
+			return
+		}
+		if _, err := m.AddAliases(m.Screens[0], []string{"options"}); err == nil {
+			m.Save(path)
+		}
+	}
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir); !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	if m, err = appmap.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(m.Screens[0].Names.Aliases, "options") {
+		t.Fatalf("the crawl's save dropped an alias added meanwhile: %+v", m.Screens[0].Names)
+	}
+}

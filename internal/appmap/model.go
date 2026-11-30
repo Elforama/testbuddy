@@ -304,3 +304,12 @@ func (m *Map) retryFailed() int {
 	}
 	return n
 }
+
+func (m *Map) TakeGivenNames(disk *Map) {
+	for _, d := range disk.Screens {
+		if s := m.Screen(d.ID); s != nil {
+			s.Names.Given, s.Names.Aliases = d.Names.Given, d.Names.Aliases
+		}
+	}
+	m.Rename()
+}
