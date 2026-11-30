@@ -24,7 +24,7 @@ The page states what the main [README](../README.md) states, and nothing newer o
   0.7.0, Maestro 2.12.1, WebdriverIO 10.2.0). The buttons above the chart switch between
   the Android, iOS and web builds of the demo app; each bar's width is its time as a share
   of the slowest tool's on that app (`--w` on the bar);
-- four more charts that the README does not have: tb and Maestro on the sample suites of
+- four more charts, from the table under the README's Speed section: tb and Maestro on the sample suites of
   Maestro's own repository (`e2e/workspaces/wikipedia` on Android and iOS,
   `simple_web_view` on iOS, `web` in headless Chrome), run unchanged with
   `--include-tags passing`. Mean (min-max) of 5 timed runs after a warm-up, one at a time,
