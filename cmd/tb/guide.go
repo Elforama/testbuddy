@@ -108,7 +108,7 @@ Know the app by its screens (tb map -h):
 - tb map where | tb map go <SCREEN>   the screen the device is on / take the device to a screen
                                       (not recorded for tb save; tb go runs a saved path and is)
 - tb map check                    walk every mapped link again; lists what changed (exit 1)
-                                  A name that fits several screens lists them and exits 2: pick one.
+                                  A name that fits several screens, or none, lists candidates and exits 2: use the id, then alias it.
 
 Run tests:
 - tb test flows/ -p android       run YAML flows; Maestro flows run unchanged (tb test -h); -p or a device is required

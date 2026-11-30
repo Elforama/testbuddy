@@ -51,7 +51,8 @@ Use the map on a device:
   path and leads take --run [-d DEVICE] to run the flow they wrote
 
 SCREEN is a screen's name, any of its other names, or its id (s12). When a name fits several
-screens the command lists them and exits with 2.
+screens, or none, the command lists the candidates (id, name, aliases, three of its buttons),
+closest first, and exits with 2: use the id, then tb map alias so the name finds it next time.
 `
 
 var mapFlags = []flagSpec{

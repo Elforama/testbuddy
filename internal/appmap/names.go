@@ -321,25 +321,74 @@ func (m *Map) Find(query string) []Hit {
 func quoted(s string) string { return fmt.Sprintf("%q", s) }
 
 type Ambiguous struct {
-	Query string
-	Hits  []Hit
+	Query   string
+	Hits    []Hit
+	Screens []*Screen
+}
+
+const shownCandidates = 40
+
+func (a *Ambiguous) Candidates() []*Screen {
+	if len(a.Hits) == 0 {
+		return a.Screens
+	}
+	var out []*Screen
+	for _, h := range a.Hits {
+		out = append(out, h.Screen)
+	}
+	return out
 }
 
 func (a *Ambiguous) Error() string {
+	var b strings.Builder
 	if len(a.Hits) == 0 {
-		return fmt.Sprintf("no screen called %q in the map (tb map show lists them)", a.Query)
+		fmt.Fprintf(&b, "no screen called %q in the map. The screens, closest first:\n", a.Query)
+	} else {
+		fmt.Fprintf(&b, "%q could be several screens:\n", a.Query)
 	}
-	var names []string
-	for _, h := range a.Hits {
-		names = append(names, fmt.Sprintf("%s %q", h.ID, h.Name))
+	cands := a.Candidates()
+	for i, s := range cands {
+		if i == shownCandidates {
+			fmt.Fprintf(&b, "  and %d more: tb map show lists them\n", len(cands)-i)
+			break
+		}
+		b.WriteString("  " + candidateLine(s) + "\n")
 	}
-	return fmt.Sprintf("%q could be several screens: %s. Name one exactly, or use its id", a.Query, strings.Join(names, ", "))
+	fmt.Fprintf(&b, "Use the id of the one you mean, then tb map alias %q --screen <id> so this name finds it next time", a.Query)
+	return b.String()
+}
+
+func candidateLine(s *Screen) string {
+	line := s.ID + "  " + s.Names.Display
+	if len(s.Names.Aliases) > 0 {
+		line += "  aka " + strings.Join(s.Names.Aliases, ", ")
+	}
+	var labels []string
+	seen := map[string]bool{}
+	for _, e := range s.Elements {
+		if !e.Tappable || e.Label == "" || seen[e.Label] || backLike.MatchString(e.Label) {
+			continue
+		}
+		seen[e.Label] = true
+		label := e.Label
+		if r := []rune(label); len(r) > 30 {
+			label = string(r[:29]) + "…"
+		}
+		labels = append(labels, label)
+		if len(labels) == 3 {
+			break
+		}
+	}
+	if len(labels) > 0 {
+		line += "  (" + strings.Join(labels, ", ") + ")"
+	}
+	return line
 }
 
 func (m *Map) Resolve(query string) (*Screen, error) {
 	hits := m.Find(query)
-	if len(hits) == 0 {
-		return nil, &Ambiguous{Query: query}
+	if len(hits) == 0 || hits[0].Score < 0.6 {
+		return nil, &Ambiguous{Query: query, Screens: m.closest(hits)}
 	}
 	top := hits[0]
 	clear := len(hits) == 1 || top.Score-hits[1].Score >= 0.1
@@ -347,6 +396,21 @@ func (m *Map) Resolve(query string) (*Screen, error) {
 		return top.Screen, nil
 	}
 	return nil, &Ambiguous{Query: query, Hits: hits}
+}
+
+func (m *Map) closest(hits []Hit) []*Screen {
+	var out []*Screen
+	seen := map[*Screen]bool{}
+	for _, h := range hits {
+		seen[h.Screen] = true
+		out = append(out, h.Screen)
+	}
+	for _, s := range m.Screens {
+		if s.Kind == KindScreen && !seen[s] {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func sameName(a, b string) bool {

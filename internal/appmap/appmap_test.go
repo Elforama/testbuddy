@@ -699,3 +699,22 @@ func TestAnAliasKeepsItsScreenWhenALaterScreenTakesTheName(t *testing.T) {
 		t.Fatalf("Resolve(%s) = %v, %v; an id beats another screen's alias", settings.ID, got, err)
 	}
 }
+
+func TestANameThatFitsNoScreenListsCandidatesAndHowToAliasOne(t *testing.T) {
+	m, _ := crawl(t, shop(), Options{Back: true})
+	settings := screenNamed(t, m, "Settings")
+	_, err := m.Resolve("shopping basket")
+	if err == nil {
+		t.Fatal("shopping basket resolved")
+	}
+	msg := err.Error()
+	for _, want := range []string{settings.ID + "  Settings", "Wi-Fi", `tb map alias "shopping basket" --screen `} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the miss does not show %q:\n%s", want, msg)
+		}
+	}
+	_, err = m.Resolve("o")
+	if amb, ok := err.(*Ambiguous); !ok || len(amb.Candidates()) == 0 {
+		t.Fatalf("a miss has no candidates: %v", err)
+	}
+}

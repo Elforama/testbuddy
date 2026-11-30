@@ -69,7 +69,8 @@ another name in your task, add that name with `tb map alias "basket, shopping ca
 so the next lookup finds it. Then `tb map path "Settings" -o flows/settings.yaml` writes a
 flow that reaches one, `tb map leads "Save" --on "Edit form" --to "Home" --run` checks that
 a button leads where it should, and `tb map go "Settings"` puts the device there to explore
-from. A name that fits several screens lists them: pick one, never guess. See the
+from. A name that fits several screens, or none, lists candidates with their buttons: pick one by id,
+never guess, then `tb map alias` your word onto it. See the
 [CLI reference](references/cli.md#map-an-app).
 
 ## Run and diagnose a flow
