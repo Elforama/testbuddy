@@ -2,6 +2,7 @@ package appmap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -359,7 +360,7 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 			kind = KindOverlay
 		}
 		if c.states(parent) >= c.Opt.MaxStates {
-			return parent, false
+			return nil, false
 		}
 	}
 	path := append(append([]string(nil), from.Path...), steps...)
@@ -610,6 +611,10 @@ func (c *Crawler) try(ctx context.Context, s *Screen, a *Action, before []string
 		return nil, err
 	}
 	t, fresh := c.classify(s, l, v, steps, a)
+	if t == nil {
+		c.at = nil
+		return nil, errStateLimit
+	}
 	c.Map.addEdge(s, t, steps, a.Label, kind)
 	c.at, c.top = t, t != s || (len(a.Reach) == 0 && len(before) == 0)
 	if t.Kind == KindExternal {
@@ -625,6 +630,8 @@ func (c *Crawler) try(ctx context.Context, s *Screen, a *Action, before []string
 	c.say("%s: tap %q: %s %s", c.name(s), a.Label, what, c.name(t))
 	return t, nil
 }
+
+var errStateLimit = errors.New("opens one more state or overlay of this screen than the map keeps")
 
 func (c *Crawler) comeBack(ctx context.Context, s, t *Screen, fromTop bool) {
 	if t == s || t.Kind == KindExternal || c.at != t {
@@ -710,6 +717,10 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 			}
 		}
 		t, err := c.try(ctx, s, a, nil, "tap")
+		if errors.Is(err, errStateLimit) {
+			a.Status, a.Note = StatusDone, err.Error()
+			continue
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return

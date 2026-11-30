@@ -816,3 +816,29 @@ func TestAPagerThatRetitlesTheSameScreenIsMappedOnce(t *testing.T) {
 		t.Fatalf("a month pager mapped as %d screens:\n%s", screens, m.Summary(false))
 	}
 }
+
+func TestPastTheStateLimitTheCrawlKnowsItIsNotOnTheScreen(t *testing.T) {
+	f := newFakeApp()
+	home := []widget{title("Home")}
+	for _, w := range []string{"rename", "sort", "filter", "share", "export", "print", "copy", "move", "tag"} {
+		home = append(home, button("open_"+w, "Open "+w))
+		f.dialog(w, "home", title("About "+w), button(w+"_keep", "Keep"), button(w+"_more", "More on "+w))
+		f.link("home", "open_"+w, w)
+		f.link(w, w+"_keep", "<back>")
+	}
+	f.screen("home", home...)
+	m, _ := crawl(t, f, Options{Back: true})
+	for _, a := range m.Root().Actions {
+		if a.Status == StatusFailed {
+			t.Errorf("%s failed: %s", a.Label, a.Note)
+		}
+	}
+	for _, e := range m.Edges {
+		if e.From == m.Root().ID && e.To == m.Root().ID && e.Kind == "tap" {
+			t.Errorf("a dialog past the limit was recorded as staying on Home: %q", e.Steps)
+		}
+	}
+	if _, overlays, _, _ := m.count(); overlays != 6 {
+		t.Fatalf("want 6 overlays, the limit, got %d:\n%s", overlays, m.Summary(true))
+	}
+}
