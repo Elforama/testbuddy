@@ -221,6 +221,9 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 		case "inputText":
 			f.typed[f.focus] = unescape(strings.Trim(arg, `"`))
 		case "tapOn":
+			if f.splashing > 0 {
+				return fmt.Errorf("no element matches %s on the splash", arg)
+			}
 			w, err := f.find(arg)
 			if err != nil {
 				return err

@@ -618,10 +618,10 @@ func TestAFirstScreenWithNothingToTapIsWaitedOut(t *testing.T) {
 	f := shop()
 	f.screen("<splash>", title("Loading..."))
 	f.splash = 12
-	m, _ := crawl(t, f, Options{Back: true})
+	m, _ := crawl(t, f, Options{})
 	screens, _, _, _ := m.count()
-	if screens != 8 || m.Root().Names.Display != "Shop" {
-		t.Fatalf("want the whole shop behind a splash that shows nothing to tap, got %d screens:\n%s", screens, m.Summary(false))
+	if screens != 8 || m.Root().Names.Display != "Shop" || m.Stats.Restores == 0 {
+		t.Fatalf("want the whole shop behind a splash that shows nothing to tap, also after %d relaunches, got %d screens:\n%s", m.Stats.Restores, screens, m.Summary(true))
 	}
 }
 

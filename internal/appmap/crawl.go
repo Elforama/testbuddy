@@ -157,14 +157,25 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 
 func (c *Crawler) launched(ctx context.Context) (*look.Listing, *View, error) {
 	l, v, err := c.read(ctx)
-	for i := 0; i < 30 && err == nil && ctx.Err() == nil; i++ {
-		if _, acts := c.parts(l, v); len(acts) > 0 {
-			break
-		}
+	until := time.Now().Add(15 * time.Second)
+	if !c.Opt.Deadline.IsZero() && c.Opt.Deadline.Before(until) {
+		until = c.Opt.Deadline
+	}
+	for i := 0; i < 30 && err == nil && ctx.Err() == nil && time.Now().Before(until) && !c.canTap(l, v); i++ {
 		c.Opt.Sleep(ctx, 500*time.Millisecond)
 		l, v, err = c.read(ctx)
 	}
 	return l, v, err
+}
+
+func (c *Crawler) canTap(l *look.Listing, v *View) bool {
+	_, acts := c.parts(l, v)
+	for _, a := range acts {
+		if a.Status != StatusDisabled && a.Status != StatusNoTarget {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Crawler) after(ctx context.Context, from *Screen) (*look.Listing, *View, error) {
