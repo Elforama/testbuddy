@@ -202,3 +202,14 @@ func TestMapLeadsGivesItsVerdictForAScreenWithNoAnchor(t *testing.T) {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
 }
+
+func TestMapSecretsAreReadFromTheEnvironmentByName(t *testing.T) {
+	t.Setenv("TB_MAP_TEST_PW", "hunter2")
+	got, err := secretsNamedIn("password: ${TB_MAP_TEST_PW}\nemail: qa@example.com\n")
+	if err != nil || got["TB_MAP_TEST_PW"] != "hunter2" || len(got) != 1 {
+		t.Fatalf("secrets %v, %v", got, err)
+	}
+	if _, err := secretsNamedIn("pin: ${TB_MAP_TEST_UNSET}"); err == nil || !strings.Contains(err.Error(), "TB_MAP_TEST_UNSET") {
+		t.Fatalf("an unset name: %v", err)
+	}
+}

@@ -3,7 +3,9 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,5 +107,34 @@ func TestASecondDeviceCannotMapIntoTheFileAnotherCrawlIsWriting(t *testing.T) {
 	}
 	if len(s.mapping) != 0 {
 		t.Fatalf("the crawl left %v marked", s.mapping)
+	}
+}
+
+func TestMapInputsTakeSecretsByNameAndTheMapKeepsOnlyTheName(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(append(mapSettingsScreen(), item{class: "android.widget.EditText", hint: "Password", id: "com.app:id/pw", top: 400},
+		label("Signed in with hunter2", 500))...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	inputs := filepath.Join(dir, "inputs.yaml")
+	if err := os.WriteFile(inputs, []byte("password: ${TB_MAP_PW}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "inputs": inputs,
+		"secrets": map[string]string{"TB_MAP_PW": "hunter2"}}, dir)
+	if !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	if !slices.Contains(f.typed, "hunter2") {
+		t.Fatalf("typed %q, want the secret's value", f.typed)
+	}
+	data, err := os.ReadFile(appmap.DefaultPath(dir, "com.app", "android"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "hunter2") || !strings.Contains(string(data), "${TB_MAP_PW}") {
+		t.Fatalf("the map holds the value, or not the name:\n%s", data)
 	}
 }

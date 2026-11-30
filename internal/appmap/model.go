@@ -43,7 +43,8 @@ type Map struct {
 	Edges    []*Edge   `json:"edges"`
 	Stats    Stats     `json:"stats"`
 
-	df map[string]int
+	df   map[string]int
+	Hide *strings.Replacer `json:"-"`
 }
 
 type Stats struct {
@@ -180,6 +181,9 @@ func (m *Map) Save(path string) error {
 	data, err := json.MarshalIndent(m, "", " ")
 	if err != nil {
 		return err
+	}
+	if m.Hide != nil {
+		data = []byte(m.Hide.Replace(string(data)))
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err

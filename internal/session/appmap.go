@@ -21,23 +21,24 @@ import (
 
 type mapArgs struct {
 	devArgs
-	Mode       string `json:"mode"`
-	App        string `json:"app"`
-	File       string `json:"file"`
-	Fresh      bool   `json:"fresh"`
-	ClearState bool   `json:"clearState"`
-	StartFlow  string `json:"startFlow"`
-	MaxDepth   int    `json:"maxDepth"`
-	MaxScreens int    `json:"maxScreens"`
-	MaxActions int    `json:"maxActions"`
-	Seconds    int    `json:"seconds"`
-	Deny       string `json:"deny"`
-	Allow      string `json:"allow"`
-	Inputs     string `json:"inputs"`
-	NoBack     bool   `json:"noBack"`
-	Screen     string `json:"screen"`
-	Shots      string `json:"shots"`
-	JSON       bool   `json:"json"`
+	Mode       string            `json:"mode"`
+	App        string            `json:"app"`
+	File       string            `json:"file"`
+	Fresh      bool              `json:"fresh"`
+	ClearState bool              `json:"clearState"`
+	StartFlow  string            `json:"startFlow"`
+	MaxDepth   int               `json:"maxDepth"`
+	MaxScreens int               `json:"maxScreens"`
+	MaxActions int               `json:"maxActions"`
+	Seconds    int               `json:"seconds"`
+	Deny       string            `json:"deny"`
+	Allow      string            `json:"allow"`
+	Inputs     string            `json:"inputs"`
+	NoBack     bool              `json:"noBack"`
+	Secrets    map[string]string `json:"secrets"`
+	Screen     string            `json:"screen"`
+	Shots      string            `json:"shots"`
+	JSON       bool              `json:"json"`
 }
 
 var mapSleep func(context.Context, time.Duration)
@@ -132,6 +133,14 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	}
 	path := mapPath(req.Cwd, a.File, app, platform)
 	dev := &mapDevice{d: d, cwd: req.Cwd, app: app}
+	if err := d.keepSecrets(a.Secrets); err != nil {
+		return fail(2, "%v", err)
+	}
+	var env []flow.KV
+	for k, v := range a.Secrets {
+		env = append(env, flow.KV{Key: k, Value: v})
+	}
+	d.runner.SetEnv(env)
 	if a.Mode == "crawl" {
 		s.mu.Lock()
 		busy := s.mapping[path]
@@ -254,6 +263,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 			}
 		}
 	}
+	m.Hide = replacer(d.secretNames())
 	opt.Checkpoint = func(m *appmap.Map) {
 		m.Finish()
 		m.Save(path)

@@ -315,7 +315,9 @@ taps nearly everything else.
 **Forms and sign-in.** Fields are not typed into unless `--inputs` is given: a YAML map of
 field pattern (matched against the id, hint or label) to value, or `auto` for placeholder
 values. With it, actions that did nothing or were disabled are tried again after filling the
-screen's fields. Values are stored in the map file: use test credentials. `--start-flow
+screen's fields. Values are stored in the map file, so write a password or code as
+`${NAME}` (`password: ${TEST_PW}`): tb reads it from the environment when it types, the map
+keeps only `${NAME}`, and `tb map go`, `path --run` and `leads --run` read it again. `--start-flow
 login.yaml` runs a flow after each launch, to map what is behind a sign-in.
 
 **Screenshots.** `--shots DIR` saves a screenshot of each new screen as it is found, named

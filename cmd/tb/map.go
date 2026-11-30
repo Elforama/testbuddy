@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,7 +25,9 @@ retries what failed):
       --start-flow F.yaml   run this flow after launch (sign in) before mapping
       --clear-state         launch with cleared app data each time it returns to the start
       --inputs FILE|auto    fill fields so forms can be passed: a YAML map of field pattern
-                            (id, hint or label) to value, or "auto" for placeholder values
+                            (id, hint or label) to value, or "auto" for placeholder values.
+                            Write a secret as ${NAME}: it is read from the environment and
+                            the map keeps only ${NAME}
       --deny RE, --allow RE actions never tapped / tapped anyway, by label (by id for an icon
                             with no words). By default a label that starts with delete,
                             remove, pay, buy, send, sign out, reset or the like, or a short one
@@ -222,6 +225,23 @@ func mapCrawl(a *args) int {
 	req["startFlow"] = a.str("start-flow")
 	req["clearState"] = a.flag("clear-state")
 	req["inputs"] = a.str("inputs")
+	if file := a.str("inputs"); file != "" && file != "auto" {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "--inputs:", err)
+			return 2
+		}
+		secrets, err := secretsNamedIn(string(data))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "--inputs %s: %v\n", file, err)
+			return 2
+		}
+		req["secrets"] = secrets
+	}
+	if err := addMapSecrets(a, req); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	req["shots"] = a.str("shots")
 	req["deny"] = a.str("deny")
 	req["allow"] = a.str("allow")
@@ -239,12 +259,61 @@ func onDeviceRequest(mode string, a *args) map[string]any {
 	return req
 }
 
+var secretRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+func secretsNamedIn(text string) (map[string]string, error) {
+	secrets := map[string]string{}
+	for _, m := range secretRef.FindAllStringSubmatch(text, -1) {
+		v, ok := os.LookupEnv(m[1])
+		if !ok {
+			return nil, fmt.Errorf("${%s} is not set in the environment", m[1])
+		}
+		secrets[m[1]] = v
+	}
+	return secrets, nil
+}
+
+func addMapSecrets(a *args, req map[string]any) error {
+	_, m, err := findMap(a)
+	if err != nil {
+		return nil
+	}
+	var steps []string
+	for _, e := range m.Edges {
+		steps = append(steps, e.Steps...)
+	}
+	for _, s := range m.Screens {
+		steps = append(steps, s.Path...)
+		for _, act := range s.Actions {
+			steps = append(steps, act.Reach...)
+		}
+	}
+	secrets, err := secretsNamedIn(strings.Join(steps, "\n"))
+	if err != nil {
+		return fmt.Errorf("the map's steps use %v", err)
+	}
+	have, _ := req["secrets"].(map[string]string)
+	if have == nil {
+		have = map[string]string{}
+	}
+	for k, v := range secrets {
+		have[k] = v
+	}
+	req["secrets"] = have
+	return nil
+}
+
 func mapOnDevice(mode string, a *args) int {
 	if mode == "go" && len(a.pos) == 0 {
 		fmt.Fprintln(os.Stderr, "usage: tb map go <SCREEN> [-d DEVICE]")
 		return 2
 	}
-	return callDaemon("map", onDeviceRequest(mode, a))
+	req := onDeviceRequest(mode, a)
+	if err := addMapSecrets(a, req); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	return callDaemon("map", req)
 }
 
 func mapShow(a *args, file string, m *appmap.Map) int {
@@ -425,8 +494,13 @@ func emitFlow(a *args, m *appmap.Map, name, yaml string, steps []appmap.FlowStep
 	for _, s := range steps {
 		lines = append(lines, "- "+s.Text)
 	}
+	secrets, err := secretsNamedIn(strings.Join(lines, "\n"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	req := map[string]any{"device": a.str("device"), "platform": a.str("platform"), "app": m.App,
-		"commands": strings.Join(lines, "\n") + "\n"}
+		"commands": strings.Join(lines, "\n") + "\n", "secrets": secrets}
 	if a.flag("json") {
 		req["json"] = true
 	}
