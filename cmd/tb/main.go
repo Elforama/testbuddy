@@ -32,7 +32,7 @@ Run tests:
   tb test <flows or folders> [options]   run flows (tb test -h for options)
   tb check <flows...> [--lint]           check flow syntax without a device; --lint also
                                          lists fragile steps (tb check -h for options)
-  tb mark [-d DEVICE] <text>...         show an event in a running tb test --annotate's
+  tb mark [-d DEVICE] <text>...          show an event in a running tb test --annotate's
                                          videos (tracking calls, webhooks; tb mark -h)
   tb a11y [paths] [--changed]            check app code for UI tb cannot detect or tap
                                          (tb a11y -h for options; runs in CI too)
@@ -49,7 +49,8 @@ Drive a device (for AI agents and people; the device stays connected between cal
                                          what is on screen: one line per element, with @refs,
                                          indented where layout matters (rows, lists),
                                          what scroll areas hide, * on new elements
-  tb do [-d alice] [--json] '<command>' ...  run flow commands and report the outcome
+  tb do [-d alice] [--json] '<command>' ...
+                                         run flow commands and report the outcome
   tb do - < steps.yaml                   commands from stdin
                                          a failed step adds "crashed: <app>: <exception and frame>"
                                          if the app crashed, and its last error log lines ("log:")
@@ -76,12 +77,12 @@ Drive a device (for AI agents and people; the device stays connected between cal
   tb shot [-d alice] [path] [--scale 0.5]
                                          save a screenshot
   tb save <file.yaml> [-d alice]         save the commands that passed as a flow
-  tb save --preview [-d alice] [--json] preview the recorded YAML and replay warnings
+  tb save --preview [-d alice] [--json]  preview the recorded YAML and replay warnings
   tb save --path <name> [-d alice]       save them as a path to this screen: paths/<app>/<name>.yaml,
                                          ending with an assertVisible of the screen's heading
   tb go <name> [-d alice]                run that path in any later session, and show the screen
   tb go [-d alice]                       list the paths saved for the session's app
-  tb replay <file.yaml> -d DEVICE       verify a saved flow from its launchApp step; a failure
+  tb replay <file.yaml> -d DEVICE        verify a saved flow from its launchApp step; a failure
                                          names the step ("step 3 of 7") and how to finish
   tb replay <file.yaml> -d DEVICE --from 4
                                          run the steps that are left, on the app as it is: in
@@ -91,8 +92,10 @@ Drive a device (for AI agents and people; the device stays connected between cal
   tb applog [-d alice] [--since SECONDS]
                                          the app's own error log (Android, iOS simulator): a crash
                                          with its stack, then error lines (default: last 60 s)
-  tb close [-d alice | all] [-p ios] [--force]  disconnect a device (and stop tb's agent on it)
-  tb release [-d DEVICE | all] [-p ios] [--force]  free devices for other test tools: stop tb's agents
+  tb close [-d alice | all] [-p ios] [--force]
+                                         disconnect a device (and stop tb's agent on it)
+  tb release [-d DEVICE | all] [-p ios] [--force]
+                                         free devices for other test tools: stop tb's agents
                                          (other agents' sessions only with --force)
   tb hierarchy [-d DEVICE] [--json]      the screen as an outline (--json: every raw node)
   tb map [-d DEVICE] [--app ID]          learn the app's screens and the taps between them,
@@ -168,6 +171,12 @@ func run(argv []string) int {
 		return 2
 	}
 	cmd, rest := argv[0], argv[1:]
+	if name := helpName(cmd, rest); wantsHelp(rest) && !commandsWithOwnHelp[name] {
+		if text := commandHelp(name); text != "" {
+			fmt.Print(text)
+			return 0
+		}
+	}
 	var code int
 	switch cmd {
 	case "test":
