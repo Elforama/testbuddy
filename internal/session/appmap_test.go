@@ -138,3 +138,32 @@ func TestMapInputsTakeSecretsByNameAndTheMapKeepsOnlyTheName(t *testing.T) {
 		t.Fatalf("the map holds the value, or not the name:\n%s", data)
 	}
 }
+
+func TestMapTakesTheAppFromTheMapNotFromWhatIsInFront(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	f.fg = "com.android.launcher"
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl"}, dir)
+	if resp.Exit != 2 || !strings.Contains(resp.Text, "--app") {
+		t.Fatalf("a crawl without --app: exit %d %q", resp.Exit, resp.Text)
+	}
+	if resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app"}, dir); !resp.OK {
+		t.Fatalf("crawl: %s", resp.Text)
+	}
+	s = New()
+	addDev(s, f, "")
+	f.fg = "com.android.launcher"
+	f.onLaunch = func() {
+		f.mu.Lock()
+		f.fg = "com.app"
+		f.mu.Unlock()
+	}
+	resp, _ = call(t, s.appMap, map[string]any{"mode": "go", "screen": "Settings"}, dir)
+	if !resp.OK || !strings.Contains(resp.Text, "Settings") {
+		t.Fatalf("go with the launcher in front: exit %d %q", resp.Exit, resp.Text)
+	}
+}

@@ -81,6 +81,25 @@ func (m *mapDevice) Run(ctx context.Context, steps []string) error {
 	return err
 }
 
+func mappedApp(cwd, file, platform string) string {
+	files := []string{mapPath(cwd, file, "", platform)}
+	if file == "" {
+		files, _ = filepath.Glob(filepath.Join(cwd, ".tb", "map", "*-"+platform+".json"))
+	}
+	app := ""
+	for _, f := range files {
+		m, err := appmap.Load(f)
+		if err != nil || m.Platform != platform {
+			continue
+		}
+		if app != "" && app != m.App {
+			return ""
+		}
+		app = m.App
+	}
+	return app
+}
+
 func mapPath(cwd, file, app, platform string) string {
 	if file == "" {
 		return appmap.DefaultPath(cwd, app, platform)
@@ -118,16 +137,14 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if a.App != "" {
 		d.AppID = a.App
 	}
+	platform := string(d.Info.Platform)
 	app := d.AppID
-	if app == "" {
-		if fg, err := d.Drv.Foreground(ctx); err == nil {
-			app = fg
-		}
+	if app == "" && a.Mode != "crawl" {
+		app = mappedApp(req.Cwd, a.File, platform)
 	}
 	if app == "" {
 		return fail(2, "name the app to map with --app")
 	}
-	platform := string(d.Info.Platform)
 	if d.Info.Platform == device.Web && !device.IsURL(app) {
 		return fail(2, "set the web app's URL with --app")
 	}

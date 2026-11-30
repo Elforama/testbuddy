@@ -213,3 +213,27 @@ func TestMapSecretsAreReadFromTheEnvironmentByName(t *testing.T) {
 		t.Fatalf("an unset name: %v", err)
 	}
 }
+
+func TestMapSecretsComeFromEveryMapOfTheAppHere(t *testing.T) {
+	dir := t.TempDir()
+	mapDir(t, dir)
+	t.Setenv("TB_MAP_TEST_PIN", "secret-pin")
+	for _, platform := range []string{"android", "ios"} {
+		m := appmap.New("com.example.shop", platform, []string{"launchApp"})
+		m.Screens = []*appmap.Screen{{ID: "s1", Kind: appmap.KindScreen}}
+		if platform == "ios" {
+			m.Edges = []*appmap.Edge{{From: "s1", To: "s1", Steps: []string{`inputText: "${TB_MAP_TEST_PIN}"`}, Kind: "input"}}
+		}
+		if err := m.Save(appmap.DefaultPath(dir, m.App, platform)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, _ := parseArgs([]string{"Home"}, mapFlags...)
+	req := map[string]any{}
+	if err := addMapSecrets(a, req); err != nil {
+		t.Fatal(err)
+	}
+	if got := req["secrets"].(map[string]string); got["TB_MAP_TEST_PIN"] != "secret-pin" {
+		t.Fatalf("secrets %v", got)
+	}
+}

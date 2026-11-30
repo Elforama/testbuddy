@@ -53,6 +53,8 @@ Use the map on a device:
   tb map where [-d DEVICE]               the screen the device is on
   tb map go <SCREEN> [-d DEVICE]         take the device to a screen
   tb map check [-d DEVICE]               walk every link again and report what changed
+  where, go and check use the session's app, else the app of the map (--map, or the only one
+  here); a crawl needs --app or a session opened with one
   path and leads take --run [-d DEVICE] to run the flow they wrote
 
 SCREEN is a screen's name, any of its other names, or its id (s12). When a name fits several
@@ -274,18 +276,24 @@ func secretsNamedIn(text string) (map[string]string, error) {
 }
 
 func addMapSecrets(a *args, req map[string]any) error {
-	_, m, err := findMap(a)
-	if err != nil {
-		return nil
+	files := []string{a.str("map")}
+	if files[0] == "" {
+		files, _ = filepath.Glob(filepath.Join(".tb", "map", "*.json"))
 	}
 	var steps []string
-	for _, e := range m.Edges {
-		steps = append(steps, e.Steps...)
-	}
-	for _, s := range m.Screens {
-		steps = append(steps, s.Path...)
-		for _, act := range s.Actions {
-			steps = append(steps, act.Reach...)
+	for _, f := range files {
+		m, err := appmap.Load(f)
+		if err != nil || (a.str("app") != "" && m.App != a.str("app")) {
+			continue
+		}
+		for _, e := range m.Edges {
+			steps = append(steps, e.Steps...)
+		}
+		for _, s := range m.Screens {
+			steps = append(steps, s.Path...)
+			for _, act := range s.Actions {
+				steps = append(steps, act.Reach...)
+			}
 		}
 	}
 	secrets, err := secretsNamedIn(strings.Join(steps, "\n"))
