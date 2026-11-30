@@ -22,8 +22,6 @@ Map (drives the device; safe to stop and run again, it continues where it stoppe
       --time 10m            stop after this long (also --max-depth N, --max-screens N, --max-actions N)
       --start-flow F.yaml   run this flow after launch (sign in) before mapping
       --clear-state         launch with cleared app data each time it returns to the start
-      --splash              the app opens on a screen with nothing to tap (a splash or
-                            loading screen): after each launch, wait up to 15 s for one
       --inputs FILE|auto    fill fields so forms can be passed: a YAML map of field pattern
                             (id, hint or label) to value, or "auto" for placeholder values
       --deny RE, --allow RE actions never tapped / tapped anyway, by label. By default labels
@@ -48,8 +46,8 @@ Read the map (no device):
 
 Use the map on a device:
   tb map where [-d DEVICE]               the screen the device is on
-  tb map go <SCREEN> [-d DEVICE]         take the device to a screen (--splash as for tb map)
-  tb map check [-d DEVICE]               walk every link again and report what changed (--splash too)
+  tb map go <SCREEN> [-d DEVICE]         take the device to a screen
+  tb map check [-d DEVICE]               walk every link again and report what changed
   path and leads take --run [-d DEVICE] to run the flow they wrote
 
 SCREEN is a screen's name, any of its other names, or its id (s12). When a name fits several
@@ -62,7 +60,7 @@ var mapFlags = []flagSpec{
 	{[]string{"time"}, textFlag}, {[]string{"max-depth"}, intFlag}, {[]string{"max-screens"}, intFlag},
 	{[]string{"max-actions"}, intFlag}, {[]string{"start-flow"}, textFlag}, {[]string{"clear-state"}, boolFlag},
 	{[]string{"inputs"}, textFlag}, {[]string{"shots"}, textFlag}, {[]string{"deny"}, textFlag}, {[]string{"allow"}, textFlag},
-	{[]string{"fresh"}, boolFlag}, {[]string{"no-back"}, boolFlag}, {[]string{"splash"}, boolFlag}, {[]string{"edges"}, boolFlag},
+	{[]string{"fresh"}, boolFlag}, {[]string{"no-back"}, boolFlag}, {[]string{"edges"}, boolFlag},
 	{[]string{"html"}, boolFlag}, {[]string{"screen"}, textFlag}, {[]string{"from"}, textFlag},
 	{[]string{"to"}, textFlag}, {[]string{"on"}, textFlag}, {[]string{"output", "o"}, textFlag},
 	{[]string{"run"}, boolFlag}, {[]string{"remove"}, boolFlag},
@@ -226,14 +224,12 @@ func mapCrawl(a *args) int {
 	req["allow"] = a.str("allow")
 	req["fresh"] = a.flag("fresh")
 	req["noBack"] = a.flag("no-back")
-	req["splash"] = a.flag("splash")
 	return callDaemon("map", req)
 }
 
 func onDeviceRequest(mode string, a *args) map[string]any {
 	req := deviceArgs(a)
 	req["mode"] = mode
-	req["splash"] = a.flag("splash")
 	if mode == "go" {
 		req["screen"] = strings.Join(a.pos, " ")
 	}
@@ -242,7 +238,7 @@ func onDeviceRequest(mode string, a *args) map[string]any {
 
 func mapOnDevice(mode string, a *args) int {
 	if mode == "go" && len(a.pos) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: tb map go <SCREEN> [-d DEVICE] [--splash]")
+		fmt.Fprintln(os.Stderr, "usage: tb map go <SCREEN> [-d DEVICE]")
 		return 2
 	}
 	return callDaemon("map", onDeviceRequest(mode, a))

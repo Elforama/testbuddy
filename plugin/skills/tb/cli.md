@@ -277,7 +277,7 @@ screens are found, reached and asserted by name, without exploring again.
 
 | Command | What it does |
 |---|---|
-| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues. `--fresh` starts over. `--splash`: the app opens on a splash or loading screen with nothing to tap, so wait up to 15 s after each launch for something to tap. |
+| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues. `--fresh` starts over. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something appears. |
 | `tb map show [SCREEN] [--edges] [--html [FILE]] [--json]` | The screens, one line each (`--edges`: with where each action leads); one screen with its names, anchor, path, actions and listing; or the whole map as a page. |
 | `tb map find <words>` | Screens by any of their names, or by an element they hold ("add to cart"), best first. |
 | `tb map name <NAME> --screen SCREEN` | Give a screen a name of your own. It becomes the display name and is kept across crawls. |
@@ -285,8 +285,8 @@ screens are found, reached and asserted by name, without exploring again.
 | `tb map path <SCREEN> [--from SCREEN] [-o flow.yaml] [--run]` | A flow from launch to the screen: each step, then `assertVisible` on the anchor of the screen it reaches. |
 | `tb map leads <ACTION> --to SCREEN [--on SCREEN] [-o flow.yaml] [--run]` | "Does this button lead there?" Prints yes or no from the map (exit 0 or 1) and writes the flow that proves it: the path to the screen, the tap, the target's anchor. `--run` runs that flow on the device, and its result is the answer. |
 | `tb map where [-d alice] [--json]` | The mapped screen the device is on, with how sure it is, or "unknown screen" and the closest. |
-| `tb map go <SCREEN> [-d alice]` | Take the device to a screen (relaunch and its path), and check it arrived. `--splash` as for `tb map`. Not recorded for `tb save`: `tb go` runs a saved path and is. |
-| `tb map check [-d alice] [--json]` | Walk every mapped link again. Lists links that now lead elsewhere, actions that are gone and screens it could not reach; exit 1 if any. `--splash` as for `tb map`. |
+| `tb map go <SCREEN> [-d alice]` | Take the device to a screen (relaunch and its path), and check it arrived. Not recorded for `tb save`: `tb go` runs a saved path and is. |
+| `tb map check [-d alice] [--json]` | Walk every mapped link again. Lists links that now lead elsewhere, actions that are gone and screens it could not reach; exit 1 if any. |
 | `tb map diff <old.json> <new.json>` | Screens, actions and links added, removed or moved between two maps; exit 1 when they differ. |
 | `tb map cover <flows...>` | Which mapped screens and links the flows reach, read from the flow files (no device). |
 

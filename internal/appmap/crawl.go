@@ -29,7 +29,6 @@ type Options struct {
 	Allow      *regexp.Regexp
 	Inputs     *Inputs
 	Back       bool
-	Splash     bool
 	TapTimeout int
 	Progress   func(string)
 	Checkpoint func(*Map)
@@ -157,15 +156,12 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 }
 
 func (c *Crawler) launched(ctx context.Context) (*look.Listing, *View, error) {
-	until := time.Now().Add(15 * time.Second)
+	until := time.Now().Add(5 * time.Second)
 	l, v, err := c.read(ctx)
-	if !c.Opt.Splash {
-		return l, v, err
-	}
 	if !c.Opt.Deadline.IsZero() && c.Opt.Deadline.Before(until) {
 		until = c.Opt.Deadline
 	}
-	for i := 0; i < 30 && err == nil && ctx.Err() == nil && time.Now().Before(until) && !c.canTap(l, v); i++ {
+	for i := 0; i < 10 && err == nil && ctx.Err() == nil && time.Now().Before(until) && !c.canTap(l, v); i++ {
 		c.Opt.Sleep(ctx, 500*time.Millisecond)
 		l, v, err = c.read(ctx)
 	}
@@ -458,11 +454,9 @@ func (c *Crawler) replay(ctx context.Context, s *Screen) error {
 		c.at = nil
 		return err
 	}
-	if len(s.Path) > 0 || c.Opt.Splash {
-		if _, _, err := c.launched(ctx); err != nil {
-			c.at = nil
-			return err
-		}
+	if _, _, err := c.launched(ctx); err != nil {
+		c.at = nil
+		return err
 	}
 	if len(s.Path) > 0 {
 		if err := c.Dev.Run(ctx, s.Path); err != nil {
