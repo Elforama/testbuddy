@@ -190,13 +190,15 @@ func (c *Crawler) after(ctx context.Context, from *Screen) (*look.Listing, *View
 	if err != nil || c.Map.isExternal(l) || c.Map.ScoreView(from, v) < SameScreen {
 		return l, v, err
 	}
-	c.Opt.Sleep(ctx, 400*time.Millisecond)
-	again, rerr := c.Dev.Read(ctx)
-	if rerr != nil {
-		return l, v, nil
-	}
-	if av := Extract(again); strings.Join(av.Features, "\n") != strings.Join(v.Features, "\n") {
-		return c.read(ctx)
+	for _, wait := range []time.Duration{400 * time.Millisecond, 800 * time.Millisecond} {
+		c.Opt.Sleep(ctx, wait)
+		again, rerr := c.Dev.Read(ctx)
+		if rerr != nil {
+			return l, v, nil
+		}
+		if av := Extract(again); strings.Join(av.Features, "\n") != strings.Join(v.Features, "\n") {
+			return c.read(ctx)
+		}
 	}
 	return l, v, nil
 }

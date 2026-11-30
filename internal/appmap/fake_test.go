@@ -33,6 +33,7 @@ type fakeApp struct {
 	screens   map[string][]widget
 	leads     map[string]string
 	gated     map[string]string
+	slow      map[string]int
 	outside   map[string]bool
 	at        string
 	stack     []string
@@ -262,8 +263,12 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 				f.open(prev)
 				continue
 			}
+			from := f.at
 			f.stack = append(f.stack, f.at)
 			f.open(to)
+			if n := f.slow[from+"/"+key]; n > 0 {
+				f.before, f.stale = from, n
+			}
 		default:
 			return fmt.Errorf("the fake app does not know %q", step)
 		}

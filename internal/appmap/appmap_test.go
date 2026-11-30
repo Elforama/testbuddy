@@ -941,3 +941,18 @@ func TestDiffKeepsARowWhenItsListGrows(t *testing.T) {
 		t.Fatalf("diff of a list that grew:\n%s", text)
 	}
 }
+
+func TestATapThatNavigatesLateIsRecordedWhereItLeads(t *testing.T) {
+	f := shop()
+	f.slow = map[string]int{"home/open_settings": 3}
+	m, _ := crawl(t, f, Options{Back: true})
+	shop := screenNamed(t, m, "Shop")
+	if a := actionOn(t, shop, "Settings"); a.To != screenNamed(t, m, "Settings").ID {
+		t.Fatalf("Settings leads to %q:\n%s", a.To, m.Summary(true))
+	}
+	for _, a := range shop.Actions {
+		if a.Status == StatusFailed {
+			t.Errorf("%s failed: %s", a.Label, a.Note)
+		}
+	}
+}
