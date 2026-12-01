@@ -269,7 +269,8 @@ func TestAStepThatLandsElsewhereGoesOnFromThere(t *testing.T) {
 
 func TestARowThatLoadsLateIsNotGone(t *testing.T) {
 	f := newFakeApp()
-	f.screen("home", title("Lists"), button("local", "TB Groceries"), label("todo", "Your lists"))
+	f.screen("home", title("Lists"), button("local", "TB Groceries"), label("todo", "Your lists"), button("search", "Search lists"),
+		button("more", "More options"), button("all", "All"), button("mine", "Mine"), button("tab_recipes", "Recipes"), button("tab_you", "You"))
 	m := New(fakePkg, "android", []string{"launchApp"})
 	reads := 0
 	c := NewCrawler(m, f, Options{Sleep: func(context.Context, time.Duration) {
