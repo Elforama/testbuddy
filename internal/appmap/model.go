@@ -136,6 +136,7 @@ type Action struct {
 	To       string   `json:"to,omitempty"`
 	Note     string   `json:"note,omitempty"`
 	Group    string   `json:"group,omitempty"`
+	Shape    string   `json:"shape,omitempty"`
 	Field    bool     `json:"field,omitempty"`
 	Selected bool     `json:"selected,omitempty"`
 	Hint     string   `json:"hint,omitempty"`

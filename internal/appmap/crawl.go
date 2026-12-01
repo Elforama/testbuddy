@@ -249,7 +249,7 @@ func (c *Crawler) parts(l *look.Listing, v *View) ([]Element, []*Action) {
 			label = "#" + el.ID
 		}
 		a := &Action{Label: label, Kind: e.Kind, Selector: el.Selector, Feature: el.Feature, Status: StatusPending,
-			Field: field, Hint: e.Hint, ID: el.ID, Group: v.Group[e.Ref]}
+			Field: field, Hint: e.Hint, ID: el.ID, Group: v.Group[e.Ref], Shape: v.Shape[e.Ref]}
 		disabled := false
 		for _, st := range e.States {
 			switch st {
@@ -602,10 +602,17 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 	if c.at == nil {
 		c.reopen(ctx)
 	}
+	unknown := ""
 	if c.at == nil {
 		if l, v, err := c.read(ctx); err == nil {
 			c.at, _ = c.landed(l, v)
 			c.top = false
+			if c.at == nil && !c.Map.isExternal(l) {
+				unknown = v.Title
+				t := &Screen{}
+				t.Elements, t.Actions = c.parts(l, v)
+				c.escape(ctx, t, true)
+			}
 		}
 	}
 	if c.at != nil && c.at != s {
@@ -633,6 +640,9 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 		}
 	}
 	from := "a screen it does not know"
+	if unknown != "" {
+		from += fmt.Sprintf(" (%q)", unknown)
+	}
 	if c.at != nil {
 		from = c.name(c.at)
 	}
@@ -685,18 +695,44 @@ func (c *Crawler) viaTab(ctx context.Context, s *Screen) bool {
 	return false
 }
 
-func (c *Crawler) toTop(ctx context.Context, s *Screen) bool {
-	for _, e := range s.Elements {
-		if e.Check == "" {
-			continue
+func scrollsBack(l *look.Listing) bool {
+	if l.More != nil && l.More.Above != 0 {
+		return true
+	}
+	var any func(bs []*look.Block) bool
+	any = func(bs []*look.Block) bool {
+		for _, b := range bs {
+			if (b.More != nil && b.More.Above != 0) || any(b.Children) {
+				return true
+			}
 		}
-		if err := c.Dev.Run(ctx, []string{"scrollUntilVisible: {element: " + e.Check + ", direction: UP}"}); err != nil {
+		return false
+	}
+	return any(l.Blocks)
+}
+
+func (c *Crawler) toTop(ctx context.Context, s *Screen) bool {
+	for i := 0; i < c.Opt.MaxScrolls*2; i++ {
+		l, err := c.Dev.Read(ctx)
+		if err != nil {
 			return false
 		}
-		ok, _ := c.arrive(ctx, s)
-		return ok
+		if !scrollsBack(l) {
+			break
+		}
+		if err := c.Dev.Run(ctx, []string{"swipe: {direction: DOWN}"}); err != nil {
+			return false
+		}
+		next, err := c.Dev.Read(ctx)
+		if err != nil {
+			return false
+		}
+		if slices.Equal(Extract(next).Features, Extract(l).Features) {
+			break
+		}
 	}
-	return false
+	ok, _ := c.arrive(ctx, s)
+	return ok
 }
 
 func dismissStep(t *Screen) (string, string) {
@@ -777,10 +813,10 @@ func (c *Crawler) escape(ctx context.Context, t *Screen, back bool) bool {
 		}
 		u, _ := c.landed(l, v)
 		c.at, c.top = u, u != nil
-		if u == t {
+		if u == t || (u == nil && t.ID == "") {
 			continue
 		}
-		if u != nil {
+		if u != nil && t.ID != "" {
 			c.Map.addEdge(t, u, []string{w.step}, w.label, w.kind)
 		}
 		return true
@@ -808,14 +844,30 @@ func sampleKey(a *Action) string {
 	return ""
 }
 
+func rowKey(s *Screen, a *Action) string {
+	if key := sampleKey(a); key != "" || a.Shape == "" {
+		return key
+	}
+	n := 0
+	for _, b := range s.Actions {
+		if b.Shape == a.Shape && b.Kind == a.Kind {
+			n++
+		}
+	}
+	if n < rowsInList {
+		return ""
+	}
+	return a.Kind + "\x00shape\x00" + a.Shape
+}
+
 func (c *Crawler) sampled(s *Screen, a *Action) (string, bool) {
-	key := sampleKey(a)
+	key := rowKey(s, a)
 	if key == "" {
 		return "", false
 	}
 	to, n := "", 0
 	for _, b := range s.Actions {
-		if b == a || b.Status != StatusDone || sampleKey(b) != key {
+		if b == a || b.Status != StatusDone || rowKey(s, b) != key {
 			continue
 		}
 		if n > 0 && b.To != to {

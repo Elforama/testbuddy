@@ -1,9 +1,12 @@
 package appmap
 
 import (
+	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func tabs(on string) []widget {
@@ -261,5 +264,93 @@ func TestAStateUsesTheLinksOfItsScreen(t *testing.T) {
 	screenNamed(t, m, "Cuisine")
 	if m.Stats.Restores != 0 {
 		t.Errorf("%d relaunches, want none: filtered Recipes has the same Cuisine button", m.Stats.Restores)
+	}
+}
+
+func TestScrollingBackUpStopsAtTheTop(t *testing.T) {
+	ctx := context.Background()
+	f := newFakeApp()
+	f.screen("home", title("Home"), button("open_a", "Alpha"), onPage(1, button("open_b", "Beta")), onPage(2, button("open_c", "Gamma")))
+	m := New(fakePkg, "android", []string{"launchApp"})
+	c := NewCrawler(m, f, Options{Sleep: func(context.Context, time.Duration) {}})
+	f.Run(ctx, []string{"launchApp"})
+	l, v, _ := c.read(ctx)
+	s := c.record(l, v, KindScreen, nil, nil, 0, "")
+	f.runs = nil
+	if !c.toTop(ctx, s) || len(f.runs) != 0 {
+		t.Errorf("already at the top, it ran %q", f.runs)
+	}
+	f.page, f.runs = 2, nil
+	if !c.toTop(ctx, s) || f.page != 0 || len(f.runs) > 2 {
+		t.Errorf("two pages down, it ran %q and ended on page %d", f.runs, f.page)
+	}
+}
+
+func TestAnUnknownScreenIsLeftByItsCloseButton(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Home"), button("open_info", "Info"))
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.screen("promo", title("New feature"), button("close", "Close"), label("p", "Try it"))
+	f.link("home", "open_info", "info")
+	f.link("info", "back", "<back>")
+	f.link("promo", "close", "<back>")
+	m, c := crawl(t, f, Options{})
+	f.stack = []string{"home"}
+	f.open("promo")
+	f.runs = nil
+	if err := c.GoTo(context.Background(), screenNamed(t, m, "Info")); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.runs {
+		if len(r) > 0 && r[0] == "launchApp" {
+			t.Fatalf("relaunched to leave a screen it did not know; runs: %q", f.runs)
+		}
+	}
+}
+
+func topicName(i int) string {
+	return []string{"Apples", "Bread", "Cheese", "Dates", "Eggs", "Figs", "Grapes", "Honey", "Ice", "Jam", "Kale", "Lemons"}[i-1]
+}
+
+func feedApp(leadsTo func(i int) string) *fakeApp {
+	f := newFakeApp()
+	ws := []widget{title("Feed")}
+	for i := 1; i <= 12; i++ {
+		id := fmt.Sprintf("post_%c", 'a'+i-1)
+		ws = append(ws, onPage((i-1)/3, row(plainButton(fmt.Sprintf("Post %c", 'A'+i-1)), fmt.Sprintf("Story %c", 'A'+i-1), "2 min read")))
+		f.link("home", fmt.Sprintf("Post %c", 'A'+i-1), leadsTo(i))
+		_ = id
+	}
+	f.screen("home", ws...)
+	f.screen("post", title("Post"), button("back", "Back"), label("body", "Text"))
+	f.link("post", "back", "<back>")
+	for i := 1; i <= 12; i++ {
+		name := fmt.Sprintf("topic_%d", i)
+		topic := topicName(i)
+		f.screen(name, title(topic), button("back", "Back"), button("follow_"+strings.ToLower(topic), "Follow "+topic))
+		f.link(name, "back", "<back>")
+	}
+	return f
+}
+
+func TestRowsOfAFeedAreSampledAcrossScrolls(t *testing.T) {
+	f := feedApp(func(int) string { return "post" })
+	m, _ := crawl(t, f, Options{})
+	opened := 0
+	for _, tap := range f.taps {
+		if strings.HasPrefix(tap, "home/Post ") {
+			opened++
+		}
+	}
+	if opened > 4 {
+		t.Errorf("opened %d posts of a feed whose posts all lead to the same screen, want a sample:\n%s", opened, m.Summary(true))
+	}
+}
+
+func TestRowsThatLeadToDifferentScreensAreAllTapped(t *testing.T) {
+	f := feedApp(func(i int) string { return fmt.Sprintf("topic_%d", i) })
+	m, _ := crawl(t, f, Options{})
+	for i := 1; i <= 12; i++ {
+		screenNamed(t, m, topicName(i))
 	}
 }

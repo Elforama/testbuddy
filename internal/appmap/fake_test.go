@@ -20,15 +20,17 @@ type widget struct {
 	tap, field     bool
 	off, selected  bool
 	page           int
+	sub            []string
 }
 
-func title(text string) widget         { return widget{text: text} }
-func label(id, text string) widget     { return widget{id: id, text: text} }
-func button(id, text string) widget    { return widget{id: id, text: text, tap: true} }
-func plainButton(text string) widget   { return widget{text: text, tap: true} }
-func field(id, hint string) widget     { return widget{id: id, hint: hint, field: true} }
-func onPage(page int, w widget) widget { w.page = page; return w }
-func current(w widget) widget          { w.selected = true; return w }
+func title(text string) widget           { return widget{text: text} }
+func label(id, text string) widget       { return widget{id: id, text: text} }
+func button(id, text string) widget      { return widget{id: id, text: text, tap: true} }
+func plainButton(text string) widget     { return widget{text: text, tap: true} }
+func field(id, hint string) widget       { return widget{id: id, hint: hint, field: true} }
+func onPage(page int, w widget) widget   { w.page = page; return w }
+func current(w widget) widget            { w.selected = true; return w }
+func row(w widget, sub ...string) widget { w.sub = sub; return w }
 
 type fakeApp struct {
 	screens   map[string][]widget
@@ -127,6 +129,10 @@ func (f *fakeApp) window(id int, name string, page int) *ui.Window {
 			n.Class = "android.widget.TextView"
 		}
 		win.Nodes = append(win.Nodes, n)
+		for j, text := range w.sub {
+			win.Nodes = append(win.Nodes, &ui.Node{Depth: 3, Class: "android.widget.TextView", Enabled: true, Text: text,
+				Bounds: ui.Rect{L: win.Bounds.L + 20, T: top + 10 + j*50, R: win.Bounds.R - 20, B: top + 55 + j*50}})
+		}
 	}
 	return win
 }
@@ -229,6 +235,12 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 			}
 			f.page = w.page
 		case "swipe":
+			if arg == "{direction: DOWN}" {
+				if f.page > 0 {
+					f.page--
+				}
+				continue
+			}
 			if strings.Contains(arg, `start: "1%,50%"`) && f.edgeSwipe[f.at] && len(f.stack) > 0 {
 				prev := f.stack[len(f.stack)-1]
 				f.stack = f.stack[:len(f.stack)-1]

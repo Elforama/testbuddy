@@ -23,6 +23,7 @@ type View struct {
 	Features []string
 	ByRef    map[int]string
 	Group    map[int]string
+	Shape    map[int]string
 	Title    string
 	Headings []string
 	Route    string
@@ -96,7 +97,7 @@ func elementFeature(e *look.Element, ids map[string]int) string {
 }
 
 func Extract(l *look.Listing) *View {
-	v := &View{ByRef: map[int]string{}, Group: map[int]string{}}
+	v := &View{ByRef: map[int]string{}, Group: map[int]string{}, Shape: map[int]string{}}
 	ids := idCounts(l)
 	byRef := map[int]*look.Element{}
 	for _, e := range l.Elements {
@@ -184,6 +185,9 @@ func Extract(l *look.Listing) *View {
 			}
 		}
 		for i, b := range blocks {
+			if e := byRef[b.Ref]; e != nil && e.Tappable && len(b.Children) > 0 {
+				v.Shape[b.Ref] = shapes[i]
+			}
 			n := count[shapes[i]]
 			if e := byRef[b.Ref]; n < rowsInList && e != nil && e.Tappable && e.ID != "" && families[shape(b, true)] >= rowsOfAFamily {
 				v.Group[b.Ref] = shape(b, true)
