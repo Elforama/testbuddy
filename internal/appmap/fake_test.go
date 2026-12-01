@@ -18,7 +18,7 @@ const fakePkg = "com.example.shop"
 type widget struct {
 	id, text, hint string
 	tap, field     bool
-	off            bool
+	off, selected  bool
 	page           int
 }
 
@@ -28,6 +28,7 @@ func button(id, text string) widget    { return widget{id: id, text: text, tap: 
 func plainButton(text string) widget   { return widget{text: text, tap: true} }
 func field(id, hint string) widget     { return widget{id: id, hint: hint, field: true} }
 func onPage(page int, w widget) widget { w.page = page; return w }
+func current(w widget) widget          { w.selected = true; return w }
 
 type fakeApp struct {
 	screens   map[string][]widget
@@ -110,7 +111,7 @@ func (f *fakeApp) window(id int, name string, page int) *ui.Window {
 		}
 		top := first + row*150
 		row++
-		n := &ui.Node{Depth: 2, Bounds: ui.Rect{L: win.Bounds.L, T: top, R: win.Bounds.R, B: top + 120}, Enabled: !w.off, Text: w.text, Hint: w.hint}
+		n := &ui.Node{Depth: 2, Bounds: ui.Rect{L: win.Bounds.L, T: top, R: win.Bounds.R, B: top + 120}, Enabled: !w.off, Selected: w.selected, Text: w.text, Hint: w.hint}
 		if w.id != "" {
 			n.ID = fakePkg + ":id/" + w.id
 		}
@@ -193,6 +194,12 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 		name, arg, _ := strings.Cut(step, ": ")
 		switch name {
 		case "launchApp":
+			if arg == "{stopApp: false}" && f.outside[f.at] && len(f.stack) > 0 {
+				prev := f.stack[len(f.stack)-1]
+				f.stack = f.stack[:len(f.stack)-1]
+				f.open(prev)
+				continue
+			}
 			f.stack = nil
 			f.open("home")
 			f.blank = f.slowStart

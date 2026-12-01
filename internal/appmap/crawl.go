@@ -250,8 +250,11 @@ func (c *Crawler) parts(l *look.Listing, v *View) ([]Element, []*Action) {
 			Field: field, Hint: e.Hint, ID: el.ID, Group: v.Group[e.Ref]}
 		disabled := false
 		for _, st := range e.States {
-			if st == "disabled" {
+			switch st {
+			case "disabled":
 				disabled = true
+			case "selected":
+				a.Selected = true
 			}
 		}
 		switch {
@@ -509,7 +512,71 @@ func (c *Crawler) shortcut(from, to *Screen) *Edge {
 	return nil
 }
 
+func (c *Crawler) route(from, to *Screen, hops int) []*Edge {
+	via := map[string]*Edge{from.ID: nil}
+	level := []string{from.ID}
+	for n := 0; n < hops && len(level) > 0; n++ {
+		var next []string
+		for _, id := range level {
+			for _, e := range c.Map.EdgesFrom(id) {
+				if _, seen := via[e.To]; seen || len(e.Steps) != 1 || e.Kind != "tap" {
+					continue
+				}
+				if s := c.Map.Screen(e.To); s == nil || s.Kind == KindExternal {
+					continue
+				}
+				via[e.To] = e
+				if e.To == to.ID {
+					var r []*Edge
+					for e := via[to.ID]; e != nil; e = via[e.From] {
+						r = append([]*Edge{e}, r...)
+					}
+					return r
+				}
+				next = append(next, e.To)
+			}
+		}
+		level = next
+	}
+	return nil
+}
+
+const maxHops = 4
+
+func (c *Crawler) walk(ctx context.Context, s *Screen) bool {
+	for _, e := range c.route(c.at, s, maxHops) {
+		if err := c.Dev.Run(ctx, []string{withTimeout(e.Steps[0], c.Opt.TapTimeout)}); err != nil {
+			c.at = nil
+			return false
+		}
+		if ok, _ := c.arrive(ctx, c.Map.Screen(e.To)); !ok {
+			return false
+		}
+	}
+	return c.at == s
+}
+
+func (c *Crawler) reopen(ctx context.Context) {
+	l, err := c.Dev.Read(ctx)
+	if err != nil || !c.Map.isExternal(l) {
+		return
+	}
+	if err := c.Dev.Run(ctx, []string{"launchApp: {stopApp: false}"}); err != nil {
+		return
+	}
+	l, v, err := c.read(ctx)
+	if err != nil {
+		return
+	}
+	if u, _ := c.landed(l, v); u != nil {
+		c.at, c.top = u, true
+	}
+}
+
 func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
+	if c.at == nil {
+		c.reopen(ctx)
+	}
 	if c.at == s && c.top {
 		return nil
 	}
@@ -521,6 +588,9 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 				}
 			}
 		}
+	}
+	if c.at != nil && c.at != s && c.walk(ctx, s) {
+		return nil
 	}
 	err := c.restore(ctx, s)
 	if err == nil || ctx.Err() != nil {
@@ -675,21 +745,38 @@ func (c *Crawler) comeBack(ctx context.Context, s, t *Screen, fromTop bool) {
 	if t.Depth >= c.Opt.MaxDepth {
 		return
 	}
-	for _, a := range t.Actions {
-		if a.Status != StatusPending || !(backLike.MatchString(a.Label) || backLike.MatchString(a.ID)) {
-			continue
-		}
-		u, err := c.try(ctx, t, a, nil, "tap")
-		if err != nil {
-			a.Status, a.Note = StatusFailed, err.Error()
-			return
-		}
-		a.Status, a.To = StatusDone, u.ID
-		if u == s {
-			c.top = fromTop
-		}
+	a := wayBack(s, t)
+	if a == nil {
 		return
 	}
+	u, err := c.try(ctx, t, a, nil, "tap")
+	if err != nil {
+		a.Status, a.Note = StatusFailed, err.Error()
+		return
+	}
+	a.Status, a.To = StatusDone, u.ID
+	if u == s {
+		c.top = fromTop
+	}
+}
+
+func wayBack(s, t *Screen) *Action {
+	for _, a := range t.Actions {
+		if a.Status == StatusPending && (backLike.MatchString(a.Label) || backLike.MatchString(a.ID)) {
+			return a
+		}
+	}
+	for _, own := range s.Actions {
+		if !own.Selected {
+			continue
+		}
+		for _, a := range t.Actions {
+			if a.Status == StatusPending && !a.Selected && a.Selector == own.Selector {
+				return a
+			}
+		}
+	}
+	return nil
 }
 
 func (c *Crawler) landed(l *look.Listing, v *View) (*Screen, Match) {
