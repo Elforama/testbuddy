@@ -466,7 +466,8 @@ func (c *Crawler) arrive(ctx context.Context, s *Screen) (bool, error) {
 		}
 		score := c.Map.ScoreView(s, v)
 		best = c.Map.Match(v)
-		if score >= SameScreen || (score >= ExpectedScreen && !retitled(s, v) && (best.Screen == s || best.Score-score < 0.1)) {
+		loose := s.Kind != KindState && score >= ExpectedScreen && !retitled(s, v) && (best.Screen == s || best.Score-score < 0.1)
+		if (score >= SameScreen && (s.Kind != KindState || best.Screen == s)) || loose {
 			if score < SameScreen {
 				c.soften(s, v)
 			}

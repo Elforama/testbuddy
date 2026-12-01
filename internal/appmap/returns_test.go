@@ -624,3 +624,26 @@ func TestComingBackToAScrolledScreenKnowsItIsScrolled(t *testing.T) {
 		t.Errorf("back on You scrolled to its bottom: at %s, top %v; want You, not at the top", c.name(c.at), c.top)
 	}
 }
+
+func TestArrivingAtAStateNeedsTheStateNotItsScreen(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("TB Groceries"), button("aisle", "Aisle"), button("milk", "Milk"), button("eggs", "Eggs"), button("bread", "Bread"),
+		label("todo", "To do"))
+	f.screen("aisles", title("TB Groceries"), button("aisle", "Aisle"), button("milk", "Milk"), button("eggs", "Eggs"), button("bread", "Bread"),
+		label("todo", "To do"), button("dairy", "Dairy & eggs"), button("other", "Other"))
+	f.link("home", "aisle", "aisles")
+	m, c := crawl(t, f, Options{})
+	var aisles *Screen
+	for _, s := range m.Screens {
+		if s.Kind == KindState {
+			aisles = s
+		}
+	}
+	if aisles == nil {
+		t.Fatalf("no state for the aisle view:\n%s", m.Summary(true))
+	}
+	f.Run(context.Background(), []string{"launchApp"})
+	if ok, _ := c.arrive(context.Background(), aisles); ok {
+		t.Errorf("the plain list was taken for its aisle view")
+	}
+}
