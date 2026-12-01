@@ -46,6 +46,9 @@ Runs flows (Maestro-compatible YAML; existing Maestro flows run unchanged). Opti
   --exclude-tags a,b         skip flows with any of these tags
   --shard-split N            spread flows over N devices (a work queue)
   --shard-all N              run every flow on each of N devices
+  --shard I/N                CI: run only this machine's share of the flows, the Ith of N
+                             (e.g. 2/4); every machine given the same flows and N gets a
+                             different share, with executionOrder flows kept together
   --format junit|html|html-detailed|noop
   --output FILE              report path (default report.xml / report.html)
   --test-suite-name NAME     JUnit suite name
@@ -92,6 +95,7 @@ func cmdTest(argv []string) int {
 		flagSpec{[]string{"device", "udid", "d"}, textFlag}, flagSpec{[]string{"config"}, textFlag},
 		flagSpec{[]string{"include-tags"}, textFlag}, flagSpec{[]string{"exclude-tags"}, textFlag},
 		flagSpec{[]string{"shard-split", "shards", "s"}, intFlag}, flagSpec{[]string{"shard-all"}, intFlag},
+		flagSpec{[]string{"shard"}, textFlag},
 		flagSpec{[]string{"format"}, textFlag}, flagSpec{[]string{"output"}, textFlag},
 		flagSpec{[]string{"test-suite-name"}, textFlag}, flagSpec{[]string{"debug-output"}, textFlag},
 		flagSpec{[]string{"test-output-dir"}, textFlag}, flagSpec{[]string{"flatten-debug-output"}, boolFlag},
@@ -123,6 +127,23 @@ func cmdTest(argv []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
+	if v := a.str("shard"); v != "" {
+		i, n, err := parseShard(v)
+		if err == nil {
+			err = plan.Shard(i, n)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "--shard: %v\n", err)
+			return 2
+		}
+		if len(plan.Flows) == 0 {
+			fmt.Fprintf(os.Stderr, "shard %d/%d has no flows: there are fewer flows than shards\n", i, n)
+			if a.flag("json") {
+				fmt.Println(string(testJSON(nil, 0, 0)))
+			}
+			return 0
+		}
+	}
 	if a.str("from") != "" {
 		if err := startFrom(plan, a.num("from", 0)); err != nil {
 			fmt.Fprintf(os.Stderr, "--from: %v\n", err)
@@ -130,6 +151,19 @@ func cmdTest(argv []string) int {
 		}
 	}
 	return runTest(argv, a, plan, false)
+}
+
+func parseShard(s string) (int, int, error) {
+	parts := strings.Split(s, "/")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("want I/N, such as 2/4, not %q", s)
+	}
+	i, err1 := strconv.Atoi(strings.TrimSpace(parts[0]))
+	n, err2 := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err1 != nil || err2 != nil {
+		return 0, 0, fmt.Errorf("want I/N, such as 2/4, not %q", s)
+	}
+	return i, n, nil
 }
 
 func startFrom(plan *workspace.Plan, n int) error {

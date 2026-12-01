@@ -123,8 +123,9 @@ appId: com.android.settings
 **Run tests** ([docs/running-tests.md](docs/running-tests.md))
 
 - `tb test` with Maestro's options (env `-e`, tags, JUnit and HTML reports), plus `--json`.
-- `--shard-split` / `--shard-all` spread a suite over devices; `--retries` re-runs a failed
-  flow, on another device when one is free; `--from 12` starts a flow at a step.
+- `--shard-split` / `--shard-all` spread a suite over devices, and `--shard 2/4` over CI
+  machines (each runs its own share); `--retries` re-runs a failed flow, on another device
+  when one is free; `--from 12` starts a flow at a step.
 - A failed step prints the screen as it was and the elements most like what it looked for,
   says if the app crashed (with its error log), and leaves a debug folder: screenshot,
   listing, hierarchy and `log.txt`, what tb did at each step.
