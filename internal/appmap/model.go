@@ -39,6 +39,8 @@ type Map struct {
 	Created  time.Time `json:"created"`
 	Updated  time.Time `json:"updated"`
 	Start    []string  `json:"start"`
+	Deny     string    `json:"deny,omitempty"`
+	Allow    string    `json:"allow,omitempty"`
 	Screens  []*Screen `json:"screens"`
 	Edges    []*Edge   `json:"edges"`
 	Stats    Stats     `json:"stats"`

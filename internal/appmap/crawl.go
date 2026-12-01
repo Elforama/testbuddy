@@ -344,7 +344,7 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 	}
 	got := m.Match(v)
 	if x := got.Screen; x != nil && got.Score >= SameScreen && x.Kind == KindScreen && retitled(x, v) && !c.leadsTo(from, a, x) {
-		if sampleKey(a) == "" || x == from || !c.rowsAgree(from, a, x) {
+		if rowKey(from, a) == "" || x == from || !c.rowsAgree(from, a, x) {
 			x.TitleMatters = true
 			got = m.Match(v)
 		} else {
@@ -384,9 +384,9 @@ func retitled(s *Screen, v *View) bool {
 }
 
 func (c *Crawler) rowsAgree(from *Screen, a *Action, to *Screen) bool {
-	key := sampleKey(a)
+	key := rowKey(from, a)
 	for _, b := range from.Actions {
-		if b != a && b.Status == StatusDone && sampleKey(b) == key && b.To != to.ID {
+		if b != a && b.Status == StatusDone && rowKey(from, b) == key && b.To != to.ID {
 			return false
 		}
 	}
@@ -522,7 +522,7 @@ func (c *Crawler) route(from, to *Screen, hops int) []*Edge {
 		var next []string
 		for _, id := range level {
 			for _, e := range c.edgesFrom(id) {
-				if _, seen := via[e.To]; seen || (e.Kind != "tap" && e.Kind != "dismiss" && e.Kind != "outside") {
+				if _, seen := via[e.To]; seen || (e.Kind != "tap" && e.Kind != "dismiss") {
 					continue
 				}
 				if s := c.Map.Screen(e.To); s == nil || s.Kind == KindExternal {
@@ -594,7 +594,7 @@ func (c *Crawler) reopen(ctx context.Context) {
 		return
 	}
 	if u, _ := c.landed(l, v); u != nil {
-		c.at, c.top = u, true
+		c.at, c.top = u, false
 	}
 }
 
@@ -675,7 +675,7 @@ func (c *Crawler) viaTab(ctx context.Context, s *Screen) bool {
 			continue
 		}
 		for _, own := range x.Actions {
-			if !own.Selected {
+			if !inBar(x, t, own) {
 				continue
 			}
 			for _, b := range t.Actions {
@@ -759,6 +759,9 @@ func outsideTap(l *look.Listing) string {
 			top, bottom = min(top, e.Bounds[1]), max(bottom, e.Bounds[3])
 		}
 	}
+	if bottom-top > l.Height*60/100 {
+		return ""
+	}
 	y := -1
 	switch {
 	case top > l.Height*15/100:
@@ -788,7 +791,7 @@ func (c *Crawler) escape(ctx context.Context, t *Screen, back bool) bool {
 	if back && c.Opt.Back {
 		ways = append(ways, way{"back", "back", "back"})
 	}
-	if !c.Opt.Back && c.Map.Platform == "ios" {
+	if !c.Opt.Back && c.Map.Platform == "ios" && t.Depth > 0 {
 		ways = append(ways, way{`swipe: {start: "1%,50%", end: "80%,50%"}`, "swipe from the left edge", "dismiss"})
 	}
 	if l, err := c.Dev.Read(ctx); err == nil && !c.Map.isExternal(l) {
@@ -803,20 +806,27 @@ func (c *Crawler) escape(ctx context.Context, t *Screen, back bool) bool {
 	}
 	for _, w := range ways {
 		if err := c.Dev.Run(ctx, []string{w.step}); err != nil {
-			c.at = nil
-			return false
+			continue
 		}
-		l, v, err := c.after(ctx, t)
+		read := c.read
+		if t.ID != "" {
+			read = func(ctx context.Context) (*look.Listing, *View, error) { return c.after(ctx, t) }
+		}
+		l, v, err := read(ctx)
 		if err != nil {
 			c.at = nil
 			return false
 		}
+		if c.Map.isExternal(l) {
+			c.at = nil
+			return true
+		}
 		u, _ := c.landed(l, v)
-		c.at, c.top = u, u != nil
+		c.at, c.top = u, false
 		if u == t || (u == nil && t.ID == "") {
 			continue
 		}
-		if u != nil && t.ID != "" {
+		if u != nil && t.ID != "" && w.kind != "outside" {
 			c.Map.addEdge(t, u, []string{w.step}, w.label, w.kind)
 		}
 		return true
@@ -844,6 +854,8 @@ func sampleKey(a *Action) string {
 	return ""
 }
 
+const rowsOfAShape = 3
+
 func rowKey(s *Screen, a *Action) string {
 	if key := sampleKey(a); key != "" || a.Shape == "" {
 		return key
@@ -854,7 +866,7 @@ func rowKey(s *Screen, a *Action) string {
 			n++
 		}
 	}
-	if n < rowsInList {
+	if n < rowsOfAShape || a.To == s.ID {
 		return ""
 	}
 	return a.Kind + "\x00shape\x00" + a.Shape
@@ -987,17 +999,20 @@ func (c *Crawler) comeBack(ctx context.Context, s, t *Screen, fromTop bool) {
 	if c.escape(ctx, t, false) || c.at != t {
 		return
 	}
-	if t.Kind != KindScreen && t.Parent == s.ID {
+	if t.Kind == KindOverlay && t.Parent == s.ID {
 		c.closeOverlay(ctx, t)
 	}
 }
 
 func (c *Crawler) closeOverlay(ctx context.Context, t *Screen) {
 	for _, a := range t.Actions {
-		if c.at != t {
+		if c.at != t || c.over(ctx) {
 			return
 		}
 		if a.Status != StatusPending || len(a.Reach) > 0 {
+			continue
+		}
+		if _, ok := c.sampled(t, a); ok {
 			continue
 		}
 		u, err := c.try(ctx, t, a, nil, "tap")
@@ -1020,7 +1035,7 @@ func wayBack(s, t *Screen) *Action {
 		}
 	}
 	for _, own := range s.Actions {
-		if !own.Selected {
+		if !inBar(s, t, own) {
 			continue
 		}
 		for _, a := range t.Actions {
@@ -1030,6 +1045,30 @@ func wayBack(s, t *Screen) *Action {
 		}
 	}
 	return nil
+}
+
+const barSize = 3
+
+func inBar(s, t *Screen, own *Action) bool {
+	if !own.Selected {
+		return false
+	}
+	on := map[string]bool{}
+	for _, a := range t.Actions {
+		on[a.Selector] = true
+	}
+	i := slices.Index(s.Actions, own)
+	if i < 0 || !on[own.Selector] {
+		return false
+	}
+	lo, hi := i, i
+	for lo > 0 && on[s.Actions[lo-1].Selector] {
+		lo--
+	}
+	for hi < len(s.Actions)-1 && on[s.Actions[hi+1].Selector] {
+		hi++
+	}
+	return hi-lo+1 >= barSize
 }
 
 func (c *Crawler) landed(l *look.Listing, v *View) (*Screen, Match) {

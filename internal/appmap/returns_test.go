@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -316,10 +317,8 @@ func feedApp(leadsTo func(i int) string) *fakeApp {
 	f := newFakeApp()
 	ws := []widget{title("Feed")}
 	for i := 1; i <= 12; i++ {
-		id := fmt.Sprintf("post_%c", 'a'+i-1)
 		ws = append(ws, onPage((i-1)/3, row(plainButton(fmt.Sprintf("Post %c", 'A'+i-1)), fmt.Sprintf("Story %c", 'A'+i-1), "2 min read")))
 		f.link("home", fmt.Sprintf("Post %c", 'A'+i-1), leadsTo(i))
-		_ = id
 	}
 	f.screen("home", ws...)
 	f.screen("post", title("Post"), button("back", "Back"), label("body", "Text"))
@@ -352,5 +351,64 @@ func TestRowsThatLeadToDifferentScreensAreAllTapped(t *testing.T) {
 	m, _ := crawl(t, f, Options{})
 	for i := 1; i <= 12; i++ {
 		screenNamed(t, m, topicName(i))
+	}
+}
+
+func TestPostsWithTheirOwnTitlesAreSampled(t *testing.T) {
+	f := feedApp(func(i int) string { return fmt.Sprintf("story_%d", i) })
+	for i := 1; i <= 12; i++ {
+		name := fmt.Sprintf("story_%d", i)
+		f.screen(name, title(topicName(i)+" stories"), button("back", "Back"), label("byline", "By the desk"),
+			label("read", "2 min read"), label("comments", "Comments"), label("related", "Related stories"), label("footer", "End of story"))
+		f.link(name, "back", "<back>")
+	}
+	m, _ := crawl(t, f, Options{})
+	opened := 0
+	for _, tap := range f.taps {
+		if strings.HasPrefix(tap, "home/Post ") {
+			opened++
+		}
+	}
+	if opened > 4 {
+		t.Errorf("opened %d posts whose pages share one layout, want a sample:\n%s", opened, m.Summary(true))
+	}
+}
+
+func TestASelectedChipIsNotTakenForATab(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Lists"), current(button("chip_all", "All")), button("chip_mine", "Mine"), button("open_detail", "Groceries"), button("open_info", "Info"))
+	f.screen("info", title("Info"), button("back", "Back"))
+	f.link("home", "open_info", "info")
+	f.link("info", "back", "<back>")
+	f.screen("detail", title("Groceries"), button("chip_all", "All"), label("milk", "Milk"))
+	f.link("home", "open_detail", "detail")
+	crawl(t, f, Options{})
+	i := slices.Index(f.taps, "home/open_detail")
+	if i < 0 || i+1 >= len(f.taps) || f.taps[i+1] == "detail/chip_all" {
+		t.Fatalf("tapped the All chip as a way back from Groceries; taps: %q", f.taps)
+	}
+}
+
+func TestLeavingAnUnknownScreenStopsWhenTheAppIsLeft(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Home"), button("open_info", "Info"))
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.screen("promo", title("New feature"), label("p", "Try it"))
+	f.screen("launcher", title("Apps"))
+	f.outside["launcher"] = true
+	f.link("home", "open_info", "info")
+	f.link("info", "back", "<back>")
+	m, c := crawl(t, f, Options{Back: true})
+	f.stack = nil
+	f.open("promo")
+	f.runs = nil
+	c.GoTo(context.Background(), screenNamed(t, m, "Info"))
+	left := false
+	for _, r := range f.runs {
+		step := strings.Join(r, "\n")
+		if left && strings.Contains(step, "point:") {
+			t.Fatalf("tapped a point after leaving the app; runs: %q", f.runs)
+		}
+		left = left || step == "back"
 	}
 }
