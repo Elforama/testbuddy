@@ -131,3 +131,15 @@ func TestASheetWhoseDismissAreaHasNoIDIsNamedByItsTitle(t *testing.T) {
 		t.Errorf("titled %q as %q, want Meal as a sheet", v.Title, v.Overlay)
 	}
 }
+
+func TestTextInTheStatusBarBandIsNotATitle(t *testing.T) {
+	v := Extract(iosScreen(
+		node(1, "StaticText", "PAID", "", ui.Rect{L: 0, T: 0, R: 60, B: 30}, false),
+		node(1, "Button", "Lists", "", ui.Rect{L: 20, T: 60, R: 120, B: 110}, true),
+		node(1, "Button", "Search lists", "home_search_toggle_button", ui.Rect{L: 300, T: 60, R: 340, B: 110}, true),
+		node(1, "Button", "TB Groceries, Shopping List", "", ui.Rect{L: 0, T: 200, R: 390, B: 280}, true),
+	))
+	if v.Title != "Lists" {
+		t.Errorf("titled %q, want Lists", v.Title)
+	}
+}

@@ -59,7 +59,9 @@ func notTitlePlaces(l *look.Listing) map[int]bool {
 
 func Title(l *look.Listing, only map[int]bool) string {
 	skip := notTitlePlaces(l)
-	system := func(e *look.Element) bool { return sheetMark.MatchString(e.Label) || sheetMark.MatchString(e.ID) }
+	system := func(e *look.Element) bool {
+		return sheetMark.MatchString(e.Label) || sheetMark.MatchString(e.ID) || (l.Height > 0 && e.Bounds[1] >= 0 && e.Bounds[3]*100 < l.Height*6)
+	}
 	use := func(e *look.Element) bool {
 		return (only == nil || only[e.Ref]) && e.Covered == "" && onScreen(e) && titleWorthy(e.Label) && !system(e)
 	}
