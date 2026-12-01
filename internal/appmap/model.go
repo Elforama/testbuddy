@@ -23,6 +23,7 @@ const (
 	StatusPending   = "pending"
 	StatusDone      = "done"
 	StatusFailed    = "failed"
+	StatusGone      = "gone"
 	StatusDenied    = "denied"
 	StatusInput     = "input"
 	StatusFilled    = "filled"

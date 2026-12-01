@@ -1202,6 +1202,9 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 				return
 			}
 			a.Status, a.Note = StatusFailed, err.Error()
+			if len(a.Reach) == 0 && c.notOnScreen(ctx, a) {
+				a.Status, a.Note = StatusGone, "not on the screen when tried: "+firstLine(err.Error())
+			}
 			c.say("%s: tap %q failed: %v", c.name(s), a.Label, firstLine(err.Error()))
 			continue
 		}
@@ -1209,6 +1212,20 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 		c.comeBack(ctx, s, t, len(a.Reach) == 0)
 		c.checkpoint()
 	}
+}
+
+func (c *Crawler) notOnScreen(ctx context.Context, a *Action) bool {
+	l, err := c.Dev.Read(ctx)
+	if err != nil || c.Map.isExternal(l) {
+		return false
+	}
+	_, acts := c.parts(l, Extract(l))
+	for _, b := range acts {
+		if b.Selector == a.Selector {
+			return false
+		}
+	}
+	return true
 }
 
 func firstLine(s string) string {

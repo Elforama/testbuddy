@@ -1,7 +1,9 @@
 package appmap
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/elforama/testbuddy/internal/look"
 	"github.com/elforama/testbuddy/internal/ui"
@@ -124,5 +126,22 @@ func TestAnIconInsideAButtonBesideBackIsNotATitle(t *testing.T) {
 	))
 	if v.Title == "More" {
 		t.Errorf("titled by the icon inside Recipe options")
+	}
+}
+
+func TestATapOnSomethingNoLongerThereIsNotRetried(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Groceries"), button("milk", "Milk"), button("eggs", "Eggs"), label("todo", "To do"))
+	m := New(fakePkg, "android", []string{"launchApp"})
+	c := NewCrawler(m, f, Options{Sleep: func(context.Context, time.Duration) {}})
+	f.Run(context.Background(), []string{"launchApp"})
+	l, v, _ := c.read(context.Background())
+	s := c.record(l, v, KindScreen, nil, nil, 0, "")
+	s.Actions = append(s.Actions, &Action{Label: "Dairy & eggs", Selector: `{id: "header_dairy"}`, Status: StatusPending, Kind: "Button"})
+	c.at, c.top = s, true
+	c.explore(context.Background(), s)
+	gone := s.Actions[len(s.Actions)-1]
+	if gone.Status == StatusFailed {
+		t.Errorf("a header no longer on the screen is %s, to be retried", gone.Status)
 	}
 }

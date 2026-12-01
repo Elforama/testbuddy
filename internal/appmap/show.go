@@ -174,7 +174,7 @@ func (m *Map) Detail(s *Screen) string {
 			}
 			line += "  " + a.Selector
 		}
-		if a.Status == StatusFailed && a.Note != "" {
+		if (a.Status == StatusFailed || a.Status == StatusGone) && a.Note != "" {
 			line += " (" + firstLine(a.Note) + ")"
 		}
 		b.WriteString(line + "\n")
