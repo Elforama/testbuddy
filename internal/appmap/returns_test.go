@@ -460,7 +460,9 @@ func TestATabBarIsKnownByItsIDsWhenASelectorNeedsMore(t *testing.T) {
 func TestCardsWhoseIDsShareAStemAreSampled(t *testing.T) {
 	f := newFakeApp()
 	ws := []widget{title("Recipes")}
-	ids := []string{"9f1c2a7e", "b3d04e11", "c77a9f02", "d1e5b6c3", "e08f2d94", "f6a31b5c", "a2c9e870", "b5f17d3a"}
+	ids := []string{"69b0d4df-5c26-42f8-88d9-e0ea71f37c83", "761c8712-6007-4fc2-80ba-1521084c4de9", "71445c07-de4b-4f0a-8f8f-fdd81bb4f236",
+		"818c6f14-d1f5-4b44-a8fb-a46fb7179cae", "2a848051-13e8-47ab-af08-b5c1d2e3f4a5", "9f1c2a7e-0b3d-4e11-8c77-a9f02d1e5b6c",
+		"e08f2d94-f6a3-41b5-ba2c-9e870b5f17d3", "c3a1b2d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"}
 	for i, uid := range ids {
 		id := "recipe_card_" + uid
 		ws = append(ws, onPage(i/2, button(id, topicName(i+1)+" pie")))
@@ -478,5 +480,29 @@ func TestCardsWhoseIDsShareAStemAreSampled(t *testing.T) {
 	}
 	if opened > 4 {
 		t.Errorf("opened %d recipe cards that all lead to the same recipe page:\n%s", opened, m.Summary(true))
+	}
+}
+
+func TestAScreenCloseToAKnownOneIsLeftByThatOnesLinks(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Recipes"), button("chip_meal", "Meal"), button("chip_cuisine", "Cuisine"), button("open_info", "Info"),
+		label("count", "12 recipes"), label("tip", "Swipe for more"), label("shelf", "Breakfast"))
+	f.screen("filtered", title("Recipes"), button("chip_meal", "Meal"), button("chip_cuisine", "Cuisine"), button("open_info", "Info"),
+		label("count", "3 recipes"), label("tip", "Swipe for more"), label("clear_hint", "Filters on"))
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.link("home", "open_info", "info")
+	f.link("filtered", "open_info", "info")
+	f.link("info", "back", "<back>")
+	m, c := crawl(t, f, Options{})
+	f.stack = nil
+	f.open("filtered")
+	f.runs = nil
+	if err := c.GoTo(context.Background(), screenNamed(t, m, "Info")); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.runs {
+		if len(r) > 0 && r[0] == "launchApp" {
+			t.Fatalf("relaunched from a screen that is Recipes with a filter on; runs: %q", f.runs)
+		}
 	}
 }

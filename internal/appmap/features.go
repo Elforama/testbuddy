@@ -44,7 +44,12 @@ func norm(s string) string {
 
 var lastPart = regexp.MustCompile(`[-_.:/][^-_.:/]+$`)
 
+var uuidEnd = regexp.MustCompile(`([-_.:/])[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+
 func family(id string) string {
+	if loc := uuidEnd.FindStringSubmatchIndex(id); loc != nil && loc[0] > 0 {
+		return id[:loc[0]+1] + "*"
+	}
 	if loc := lastPart.FindStringIndex(id); loc != nil && loc[0] > 0 {
 		return id[:loc[0]+1] + "*"
 	}

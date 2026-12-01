@@ -617,8 +617,12 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 	unknown := ""
 	if c.at == nil {
 		if l, v, err := c.read(ctx); err == nil {
-			c.at, _ = c.landed(l, v)
+			var best Match
+			c.at, best = c.landed(l, v)
 			c.top = false
+			if c.at == nil && best.Screen != nil && best.Score >= ExpectedScreen && best.Screen.Kind != KindExternal {
+				c.at = best.Screen
+			}
 			if c.at == nil && !c.Map.isExternal(l) {
 				unknown = v.Title
 				t := &Screen{}

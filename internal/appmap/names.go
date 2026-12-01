@@ -59,8 +59,9 @@ func notTitlePlaces(l *look.Listing) map[int]bool {
 
 func Title(l *look.Listing, only map[int]bool) string {
 	skip := notTitlePlaces(l)
+	system := func(e *look.Element) bool { return sheetMark.MatchString(e.Label) || sheetMark.MatchString(e.ID) }
 	use := func(e *look.Element) bool {
-		return (only == nil || only[e.Ref]) && e.Covered == "" && onScreen(e) && titleWorthy(e.Label)
+		return (only == nil || only[e.Ref]) && e.Covered == "" && onScreen(e) && titleWorthy(e.Label) && !system(e)
 	}
 	for _, e := range l.Elements {
 		if e.Kind == "Heading" && use(e) {
@@ -70,7 +71,7 @@ func Title(l *look.Listing, only map[int]bool) string {
 	var best *look.Element
 	first := l.Height
 	for _, e := range l.Elements {
-		if e.Covered == "" && onScreen(e) && e.Bounds[1] < first {
+		if e.Covered == "" && onScreen(e) && !system(e) && e.Bounds[1] < first {
 			first = e.Bounds[1]
 		}
 	}

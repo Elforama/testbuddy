@@ -70,3 +70,15 @@ func TestTheSummaryNamesAnOverlaysForm(t *testing.T) {
 		t.Errorf("summary:\n%s", got)
 	}
 }
+
+func TestASheetIsNamedByItsOwnTitle(t *testing.T) {
+	v := Extract(iosScreen(
+		node(1, "Other", "dismiss popup", "PopoverDismissRegion", ui.Rect{R: 390, B: 844}, false),
+		node(1, "Button", "Sheet Grabber", "", ui.Rect{L: 147, T: 170, R: 243, B: 193}, true),
+		node(1, "StaticText", "New list", "", ui.Rect{L: 27, T: 193, R: 103, B: 218}, false),
+		node(1, "Button", "Cancel", "cancel", ui.Rect{L: 209, T: 420, R: 253, B: 462}, true),
+	))
+	if v.Title != "New list" {
+		t.Errorf("the sheet is titled %q, want New list", v.Title)
+	}
+}
