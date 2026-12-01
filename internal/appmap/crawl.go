@@ -470,7 +470,7 @@ func (c *Crawler) arrive(ctx context.Context, s *Screen) (bool, error) {
 			if score < SameScreen {
 				c.soften(s, v)
 			}
-			c.at, c.top = s, true
+			c.at, c.top = s, !scrollsBack(l)
 			return true, nil
 		}
 	}
@@ -1001,7 +1001,7 @@ func (c *Crawler) try(ctx context.Context, s *Screen, a *Action, before []string
 		return nil, errStateLimit
 	}
 	c.Map.addEdge(s, t, steps, a.Label, kind)
-	c.at, c.top = t, t != s || (len(a.Reach) == 0 && len(before) == 0)
+	c.at, c.top = t, (t != s || (len(a.Reach) == 0 && len(before) == 0)) && !scrollsBack(l)
 	if t.Kind == KindExternal {
 		c.at = nil
 	}

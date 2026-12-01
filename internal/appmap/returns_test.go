@@ -600,3 +600,27 @@ func TestAStartThatFailsOnceIsTriedAgain(t *testing.T) {
 	}
 	screenNamed(t, m, "Settings")
 }
+
+func TestComingBackToAScrolledScreenKnowsItIsScrolled(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("You"), button("open_edit", "Edit profile"), onPage(1, button("open_dev", "Developer settings")),
+		onPage(2, button("open_rate", "Rate the app")))
+	f.keepPage["home"] = true
+	f.screen("rate", title("Rate"), button("back", "Back"), label("stars", "Five stars"))
+	f.screen("edit", title("Edit"), button("back", "Back"), label("name", "Test User"))
+	f.screen("dev", title("Developer"), button("back", "Back"), label("mode", "Storage"))
+	for k, v := range map[string]string{"open_edit": "edit", "open_dev": "dev", "open_rate": "rate"} {
+		f.link("home", k, v)
+		f.link(v, "back", "<back>")
+	}
+	m, c := crawl(t, f, Options{})
+	rate := screenNamed(t, m, "Rate")
+	f.Run(context.Background(), []string{"launchApp", `scrollUntilVisible: {element: {id: "open_rate"}, direction: DOWN}`, `tapOn: {id: "open_rate"}`})
+	c.at, c.top = rate, true
+	if _, err := c.try(context.Background(), rate, actionOn(t, rate, "Back"), nil, "tap"); err != nil {
+		t.Fatal(err)
+	}
+	if c.at != m.Root() || c.top {
+		t.Errorf("back on You scrolled to its bottom: at %s, top %v; want You, not at the top", c.name(c.at), c.top)
+	}
+}
