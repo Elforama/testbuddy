@@ -140,7 +140,7 @@ func overlayForm(l *look.Listing) string {
 	if l.Width == 0 || l.Height == 0 {
 		return ""
 	}
-	left, top, right, bottom, tappable := l.Width, l.Height, 0, 0, false
+	left, top, right, bottom, tappable, text := l.Width, l.Height, 0, 0, false, false
 	for _, e := range l.Elements {
 		if e.Covered != "" || e.Bounds[2] <= e.Bounds[0] {
 			continue
@@ -148,8 +148,12 @@ func overlayForm(l *look.Listing) string {
 		left, top = min(left, e.Bounds[0]), min(top, e.Bounds[1])
 		right, bottom = max(right, e.Bounds[2]), max(bottom, e.Bounds[3])
 		tappable = tappable || e.Tappable
+		text = text || (!e.Tappable && e.Kind == "Text")
 	}
 	if tappable && (right-left)*100 < l.Width*85 && (bottom-top)*100 < l.Height*70 {
+		if text {
+			return "dialog"
+		}
 		return "menu"
 	}
 	return ""

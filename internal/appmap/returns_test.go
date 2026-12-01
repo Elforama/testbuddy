@@ -506,3 +506,23 @@ func TestAScreenCloseToAKnownOneIsLeftByThatOnesLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestACustomTabOnTopOfTheAppIsClosedWithBack(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Shop"), button("open_help", "Help"))
+	f.screen("help", title("Help"), button("back", "Back"), button("terms", "Terms"), button("privacy", "Privacy"), button("open_contact", "Contact us"))
+	f.screen("contact", title("Contact"), button("back", "Back"), label("address", "1 Main Street"))
+	f.screen("tab", title("example.com"))
+	f.outside["tab"], f.inTask["tab"] = true, true
+	f.link("home", "open_help", "help")
+	f.link("help", "terms", "tab")
+	f.link("help", "privacy", "tab")
+	f.link("help", "open_contact", "contact")
+	f.link("help", "back", "<back>")
+	f.link("contact", "back", "<back>")
+	m, _ := crawl(t, f, Options{Back: true})
+	screenNamed(t, m, "Contact")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: Back closes the custom tab", m.Stats.Restores)
+	}
+}

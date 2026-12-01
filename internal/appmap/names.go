@@ -80,7 +80,7 @@ func Title(l *look.Listing, only map[int]bool) string {
 		limit = l.Height
 	}
 	for _, e := range l.Elements {
-		if e.Tappable || isField(e.Kind) || !use(e) || skip[e.Ref] || (e.Kind != "Text" && e.Kind != "View") {
+		if e.Tappable || isField(e.Kind) || !use(e) || skip[e.Ref] || (e.Kind != "Text" && e.Kind != "View") || inSelected(e) {
 			continue
 		}
 		if e.Bounds[1] > limit {
@@ -90,10 +90,30 @@ func Title(l *look.Listing, only map[int]bool) string {
 			best = e
 		}
 	}
+	if best == nil && only == nil {
+		for _, e := range l.Elements {
+			if e.Tappable && e.Kind == "Button" && e.ID == "" && use(e) && !inSelected(e) && e.Bounds[1] <= limit &&
+				(best == nil || e.Bounds[1] < best.Bounds[1]) {
+				best = e
+			}
+		}
+	}
 	if best != nil {
 		return best.Label
 	}
 	return ""
+}
+
+func inSelected(e *look.Element) bool {
+	if e.Node == nil {
+		return false
+	}
+	for n := e.Node; n != nil; n = n.Parent {
+		if n.Selected {
+			return true
+		}
+	}
+	return false
 }
 
 func Headings(l *look.Listing, only map[int]bool) []string {

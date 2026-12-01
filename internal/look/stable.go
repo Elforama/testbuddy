@@ -146,10 +146,20 @@ func placed(s *ui.Screen, n *ui.Node, bases []*match.Selector) *match.Selector {
 	return nil
 }
 
+func sameKindOfWindow(s *ui.Screen, a, n *ui.Node) bool {
+	kind := func(x *ui.Node) string {
+		if x.Window >= 0 && x.Window < len(s.Windows) {
+			return s.Windows[x.Window].Type
+		}
+		return ""
+	}
+	return kind(a) == kind(n)
+}
+
 func titlesAbove(s *ui.Screen, n *ui.Node) []*match.Selector {
 	var cands []*ui.Node
 	for _, a := range s.Nodes {
-		if a.Bounds.T < n.Bounds.T && !related(a, n) && nodeLabel(a) != "" && !a.Bounds.Empty() {
+		if a.Bounds.T < n.Bounds.T && !related(a, n) && nodeLabel(a) != "" && !a.Bounds.Empty() && sameKindOfWindow(s, a, n) {
 			cands = append(cands, a)
 		}
 	}

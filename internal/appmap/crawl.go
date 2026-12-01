@@ -598,15 +598,26 @@ func (c *Crawler) reopen(ctx context.Context) {
 	if err != nil || !c.Map.isExternal(l) {
 		return
 	}
-	if err := c.Dev.Run(ctx, []string{"launchApp: {stopApp: false}"}); err != nil {
-		return
+	var steps []string
+	if c.Opt.Back {
+		steps = append(steps, "back")
 	}
-	l, v, err := c.read(ctx)
-	if err != nil {
+	steps = append(steps, "launchApp: {stopApp: false}")
+	for _, step := range steps {
+		if err := c.Dev.Run(ctx, []string{step}); err != nil {
+			continue
+		}
+		l, v, err := c.read(ctx)
+		if err != nil {
+			return
+		}
+		if c.Map.isExternal(l) {
+			continue
+		}
+		if u, _ := c.landed(l, v); u != nil {
+			c.at, c.top = u, false
+		}
 		return
-	}
-	if u, _ := c.landed(l, v); u != nil {
-		c.at, c.top = u, false
 	}
 }
 

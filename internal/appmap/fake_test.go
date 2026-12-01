@@ -49,6 +49,7 @@ type fakeApp struct {
 	sheet     map[string]bool
 	edgeSwipe map[string]bool
 	keyboard  map[string]bool
+	inTask    map[string]bool
 	typing    bool
 	blank     int
 	slowStart int
@@ -66,7 +67,7 @@ type fakeApp struct {
 
 func newFakeApp() *fakeApp {
 	return &fakeApp{screens: map[string][]widget{}, leads: map[string]string{}, gated: map[string]string{},
-		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}, edgeSwipe: map[string]bool{}, keyboard: map[string]bool{}}
+		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}, edgeSwipe: map[string]bool{}, keyboard: map[string]bool{}, inTask: map[string]bool{}}
 }
 
 func (f *fakeApp) screen(name string, widgets ...widget) { f.screens[name] = widgets }
@@ -209,6 +210,9 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 		name, arg, _ := strings.Cut(step, ": ")
 		switch name {
 		case "launchApp":
+			if arg == "{stopApp: false}" && f.inTask[f.at] {
+				continue
+			}
 			if arg == "{stopApp: false}" && f.outside[f.at] && len(f.stack) > 0 {
 				prev := f.stack[len(f.stack)-1]
 				f.stack = f.stack[:len(f.stack)-1]

@@ -33,6 +33,12 @@ func TestOverlaysAreToldApart(t *testing.T) {
 			node(2, "Button", "Cancel", "", ui.Rect{L: 60, T: 470, R: 195, B: 520}, true),
 			node(2, "Button", "Delete", "", ui.Rect{L: 195, T: 470, R: 330, B: 520}, true),
 		}},
+		"android dialog": {"dialog", []*ui.Node{
+			node(1, "StaticText", "Test Store Purchase", "", ui.Rect{L: 50, T: 300, R: 340, B: 340}, false),
+			node(1, "StaticText", "This is a test purchase", "", ui.Rect{L: 50, T: 350, R: 340, B: 400}, false),
+			node(1, "Button", "Test valid purchase", "", ui.Rect{L: 50, T: 420, R: 340, B: 460}, true),
+			node(1, "Button", "Cancel", "", ui.Rect{L: 50, T: 470, R: 340, B: 510}, true),
+		}},
 		"screen": {"", []*ui.Node{
 			node(1, "StaticText", "Recipes", "", ui.Rect{L: 20, T: 60, R: 200, B: 100}, false),
 			node(1, "Button", "Breakfast", "chip_breakfast", ui.Rect{L: 20, T: 120, R: 130, B: 160}, true),
@@ -80,5 +86,24 @@ func TestASheetIsNamedByItsOwnTitle(t *testing.T) {
 	))
 	if v.Title != "New list" {
 		t.Errorf("the sheet is titled %q, want New list", v.Title)
+	}
+}
+
+func TestATitleIsNotTakenFromASelectedChip(t *testing.T) {
+	chip := node(1, "Other", "", "home_filter_all", ui.Rect{L: 20, T: 200, R: 160, B: 250}, false)
+	chip.Selected = true
+	tab := node(1, "Other", "", "grocery_lists", ui.Rect{L: 0, T: 760, R: 130, B: 844}, false)
+	tab.Selected = true
+	v := Extract(iosScreen(
+		node(1, "Button", "Lists", "", ui.Rect{L: 20, T: 100, R: 200, B: 150}, true),
+		node(1, "Button", "Search lists", "home_search_toggle_button", ui.Rect{L: 300, T: 100, R: 340, B: 150}, true),
+		chip, node(2, "StaticText", "All · 2", "", ui.Rect{L: 30, T: 210, R: 150, B: 240}, false),
+		node(1, "Button", "Shared · 1", "home_filter_shared", ui.Rect{L: 170, T: 200, R: 300, B: 250}, true),
+		node(1, "Button", "UIT Restore, Shopping List", "", ui.Rect{L: 0, T: 300, R: 390, B: 400}, true),
+		tab, node(2, "StaticText", "Lists", "", ui.Rect{L: 20, T: 780, R: 110, B: 820}, false),
+		node(1, "Button", "Recipes", "recipes", ui.Rect{L: 130, T: 760, R: 260, B: 844}, true),
+	))
+	if v.Title != "Lists" {
+		t.Errorf("titled %q, want Lists", v.Title)
 	}
 }
