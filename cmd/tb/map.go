@@ -35,6 +35,7 @@ retries what failed):
                             remove, pay, buy, send, sign out, reset or the like, or a short one
                             with that word anywhere ("Yes, delete"), is not tapped, even disabled.
                             The map keeps them: later runs for the app use them unless given
+                            again; "default" goes back to the built-in list (deny) or none (allow)
       --shots DIR           save a screenshot of each new screen there, named by screen id
       --fresh               start a new map instead of continuing the saved one; names and
                             aliases given to its screens carry over to the same screens

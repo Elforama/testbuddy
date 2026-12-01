@@ -190,13 +190,22 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		return fail(2, "%s maps %s on %s, not %s on %s: pass --map or --fresh", path, m.App, m.Platform, app, platform)
 	}
 	denyPat, allowPat := a.Deny, a.Allow
-	for _, saved := range []*appmap.Map{m, before} {
-		if saved != nil && denyPat == "" {
-			denyPat = saved.Deny
+	inherited := ""
+	for _, old := range []*appmap.Map{m, before} {
+		if old != nil && denyPat == "" && old.Deny != "" {
+			denyPat = old.Deny
+			inherited += fmt.Sprintf("note: using the deny list saved with the map, %q (--deny default for the built-in one)\n", old.Deny)
 		}
-		if saved != nil && allowPat == "" {
-			allowPat = saved.Allow
+		if old != nil && allowPat == "" && old.Allow != "" {
+			allowPat = old.Allow
+			inherited += fmt.Sprintf("note: using the allow list saved with the map, %q (--allow default for none)\n", old.Allow)
 		}
+	}
+	if denyPat == "default" {
+		denyPat = ""
+	}
+	if allowPat == "default" {
+		allowPat = ""
 	}
 	deny, err := compileOption("deny", denyPat)
 	if err != nil {
@@ -333,7 +342,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if crawlErr != nil {
 		return fail(1, "%v", crawlErr)
 	}
-	text := kept + m.Headline() + "\n"
+	text := inherited + kept + m.Headline() + "\n"
 	if why := c.Stopped(); why != "" {
 		text += "stopped early: " + why + " (run tb map again to continue)\n"
 	}

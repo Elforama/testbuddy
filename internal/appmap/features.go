@@ -46,7 +46,12 @@ var lastPart = regexp.MustCompile(`[-_.:/][^-_.:/]+$`)
 
 var uuidEnd = regexp.MustCompile(`([-_.:/])[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 
+var wholeUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+
 func family(id string) string {
+	if wholeUUID.MatchString(id) {
+		return "<uuid>*"
+	}
 	if loc := uuidEnd.FindStringSubmatchIndex(id); loc != nil && loc[0] > 0 {
 		return id[:loc[0]+1] + "*"
 	}
@@ -102,7 +107,7 @@ func elementFeature(e *look.Element, ids map[string]int) string {
 	return ""
 }
 
-var sheetMark = regexp.MustCompile(`(?i)^(sheet grabber|drag handle|dismiss popup)$|^PopoverDismissRegion$|bottom_?sheet`)
+var sheetMark = regexp.MustCompile(`(?i)^(sheet grabber|drag handle|dismiss popup)$|^PopoverDismissRegion$|(^|[_.:/])(design_)?bottom_?sheet$`)
 
 func overlayForm(l *look.Listing) string {
 	if l.Dialog != "" {
@@ -123,7 +128,7 @@ func overlayForm(l *look.Listing) string {
 			for _, n := range w.Nodes {
 				c := n.ShortClass()
 				switch {
-				case strings.Contains(c, "BottomSheet") || sheetMark.MatchString(n.ID):
+				case strings.HasSuffix(c, "BottomSheetDialog") || strings.HasSuffix(c, "BottomSheetDragHandleView") || sheetMark.MatchString(n.ID):
 					return "sheet"
 				case c == "Alert" || strings.HasSuffix(c, "AlertDialog") || strings.HasSuffix(c, "AlertController"):
 					form = "dialog"
@@ -134,23 +139,42 @@ func overlayForm(l *look.Listing) string {
 			return form
 		}
 		if own >= 2 {
+			top, area := -1, 0
+			for i, w := range l.Screen.Windows {
+				if a := w.Bounds.W() * w.Bounds.H(); w.Type == "app" && w.Package == l.App && len(w.Nodes) > 0 && (top < 0 || a < area) {
+					top, area = i, a
+				}
+			}
+			if bySize(l, func(e *look.Element) bool { return e.Node != nil && e.Node.Window == top }) == "menu" {
+				return "menu"
+			}
 			return "dialog"
 		}
 	}
+	if l.Platform == "web" {
+		return ""
+	}
+	return bySize(l, func(*look.Element) bool { return true })
+}
+
+const fewElements = 12
+
+func bySize(l *look.Listing, in func(*look.Element) bool) string {
 	if l.Width == 0 || l.Height == 0 {
 		return ""
 	}
-	left, top, right, bottom, tappable, text := l.Width, l.Height, 0, 0, false, false
+	left, top, right, bottom, tappable, text, n := l.Width, l.Height, 0, 0, false, false, 0
 	for _, e := range l.Elements {
-		if e.Covered != "" || e.Bounds[2] <= e.Bounds[0] {
+		if e.Covered != "" || e.Bounds[2] <= e.Bounds[0] || !in(e) {
 			continue
 		}
+		n++
 		left, top = min(left, e.Bounds[0]), min(top, e.Bounds[1])
 		right, bottom = max(right, e.Bounds[2]), max(bottom, e.Bounds[3])
 		tappable = tappable || e.Tappable
 		text = text || (!e.Tappable && e.Kind == "Text")
 	}
-	if tappable && (right-left)*100 < l.Width*85 && (bottom-top)*100 < l.Height*70 {
+	if tappable && n <= fewElements && (right-left)*100 < l.Width*85 && (bottom-top)*100 < l.Height*70 {
 		if text {
 			return "dialog"
 		}

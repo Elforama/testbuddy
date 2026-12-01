@@ -302,3 +302,25 @@ func TestTheCrawlReportListsWhatTheDenyListBlocked(t *testing.T) {
 		t.Errorf("the report does not list the denied Wi-Fi:\n%s", resp.Text)
 	}
 }
+
+func TestASavedAllowListIsNamedAndCanBeReset(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "allow": "^wi-fi"}, dir)
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "fresh": true}, dir)
+	if !strings.Contains(resp.Text, "^wi-fi") || !strings.Contains(resp.Text, "--allow default") {
+		t.Errorf("a run with the saved allow list does not say so:\n%s", resp.Text)
+	}
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "fresh": true, "allow": "default"}, dir)
+	m, err := appmap.Load(appmap.DefaultPath(dir, "com.app", "android"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Allow != "" {
+		t.Errorf("--allow default left %q saved", m.Allow)
+	}
+}

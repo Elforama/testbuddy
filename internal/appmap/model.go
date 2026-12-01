@@ -266,7 +266,7 @@ func sameSteps(a, b []string) bool {
 		return false
 	}
 	for i := range a {
-		if a[i] != b[i] {
+		if a[i] != b[i] && !(strings.HasPrefix(a[i], "inputText: ") && strings.HasPrefix(b[i], "inputText: ")) {
 			return false
 		}
 	}

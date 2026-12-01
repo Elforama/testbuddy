@@ -60,7 +60,8 @@ func notTitlePlaces(l *look.Listing) map[int]bool {
 func Title(l *look.Listing, only map[int]bool) string {
 	skip := notTitlePlaces(l)
 	system := func(e *look.Element) bool {
-		return sheetMark.MatchString(e.Label) || sheetMark.MatchString(e.ID) || (l.Height > 0 && e.Bounds[1] >= 0 && e.Bounds[3]*100 < l.Height*6)
+		band := l.Platform != "web" && l.Height > 0 && e.Bounds[1] >= 0 && e.Bounds[3]*100 < l.Height*6
+		return sheetMark.MatchString(e.Label) || sheetMark.MatchString(e.ID) || band
 	}
 	use := func(e *look.Element) bool {
 		return (only == nil || only[e.Ref]) && e.Covered == "" && onScreen(e) && titleWorthy(e.Label) && !system(e)
@@ -99,7 +100,7 @@ func Title(l *look.Listing, only map[int]bool) string {
 	}
 	if best == nil && only == nil {
 		for _, e := range l.Elements {
-			if e.Tappable && e.Kind == "Button" && e.ID == "" && use(e) && !inSelected(e) && e.Bounds[1] <= limit &&
+			if e.Tappable && e.Kind == "Button" && e.ID == "" && e.Bounds[0]*2 < l.Width && use(e) && !inSelected(e) && e.Bounds[1] <= limit &&
 				(best == nil || e.Bounds[1] < best.Bounds[1]) {
 				best = e
 			}
@@ -122,7 +123,7 @@ func besideBack(l *look.Listing, use func(*look.Element) bool) string {
 			if e == b || cy < b.Bounds[1] || cy > b.Bounds[3] || e.Bounds[0] < b.Bounds[2] || !use(e) || isField(e.Kind) {
 				continue
 			}
-			if e.Tappable && e.ID != "" {
+			if e.Tappable && (e.ID != "" || e.Bounds[0]*2 > l.Width) {
 				continue
 			}
 			if best == nil || e.Bounds[0] < best.Bounds[0] {

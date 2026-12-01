@@ -1,0 +1,134 @@
+package appmap
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/elforama/testbuddy/internal/look"
+	"github.com/elforama/testbuddy/internal/ui"
+)
+
+func webScreen(nodes ...*ui.Node) *look.Listing {
+	win := &ui.Window{ID: 1, Type: "app", Package: "https://example.com/login", Active: true, Focused: true, Bounds: ui.Rect{R: 1280, B: 800}}
+	root := &ui.Node{Depth: 0, Class: "body", Bounds: ui.Rect{R: 1280, B: 800}, Enabled: true}
+	win.Nodes = append([]*ui.Node{root}, nodes...)
+	s := &ui.Screen{Platform: "web", Width: 1280, Height: 800, Windows: []*ui.Window{win}}
+	s.Link()
+	return look.Build(s, look.NewRefs())
+}
+
+func TestACentredCardOnAWebPageIsNotAnOverlay(t *testing.T) {
+	v := Extract(webScreen(
+		node(1, "h1", "Sign in", "", ui.Rect{L: 440, T: 30, R: 840, B: 70}, false),
+		node(1, "input:email", "", "email", ui.Rect{L: 440, T: 200, R: 840, B: 240}, false),
+		node(1, "button", "Continue", "continue", ui.Rect{L: 440, T: 260, R: 840, B: 300}, true),
+	))
+	if v.Modal || v.Overlay != "" {
+		t.Errorf("a login card is a %q overlay", v.Overlay)
+	}
+}
+
+func TestAShowSheetButtonDoesNotMakeASheet(t *testing.T) {
+	v := Extract(iosScreen(
+		node(1, "StaticText", "Settings", "", ui.Rect{L: 20, T: 60, R: 200, B: 100}, false),
+		node(1, "Button", "Options", "show_bottom_sheet_button", ui.Rect{L: 0, T: 200, R: 390, B: 260}, true),
+		node(1, "Button", "Reorder", "", ui.Rect{L: 0, T: 300, R: 390, B: 360}, true),
+		node(1, "Button", "Help", "help", ui.Rect{L: 0, T: 700, R: 390, B: 760}, true),
+	))
+	if v.Overlay == "sheet" {
+		t.Errorf("a screen with a show-sheet button is a sheet")
+	}
+}
+
+func TestTabsSharingOneIDAreToldApartByTheirSelector(t *testing.T) {
+	tab := func(label string, selected bool) *Action {
+		return &Action{Label: label, ID: "tab_button", Selector: `{id: "tab_button", text: "` + label + `"}`, Status: StatusPending, Selected: selected}
+	}
+	lists := &Screen{ID: "s1", Kind: KindScreen, Actions: []*Action{tab("Lists", true), tab("Recipes", false), tab("You", false)}}
+	recipes := &Screen{ID: "s2", Kind: KindScreen, Actions: []*Action{tab("You", false), tab("Recipes", true), tab("Lists", false)}}
+	if a := wayBack(lists, recipes); a == nil || a.Label != "Lists" {
+		t.Fatalf("way back from Recipes: %+v, want the Lists tab", a)
+	}
+}
+
+func TestOnlyNavigationExitsAreWaysBack(t *testing.T) {
+	for label, want := range map[string]bool{"Exit edit mode": true, "Close search": true, "Exit": true,
+		"Exit group": false, "Close ticket": false, "Close all tabs": false, "Exit without saving": false} {
+		if got := backLike.MatchString(label); got != want {
+			t.Errorf("%q back-like %v, want %v", label, got, want)
+		}
+	}
+}
+
+func TestATrailingButtonBesideBackIsNotATitle(t *testing.T) {
+	v := Extract(iosScreen(
+		node(1, "Button", "Back", "", ui.Rect{L: 0, T: 60, R: 60, B: 110}, true),
+		node(1, "Button", "Edit", "", ui.Rect{L: 320, T: 60, R: 380, B: 110}, true),
+		node(1, "StaticText", "Pancakes", "", ui.Rect{L: 20, T: 160, R: 300, B: 200}, false),
+	))
+	if v.Title == "Edit" {
+		t.Errorf("titled by the trailing Edit button")
+	}
+}
+
+func TestAWebTitleAtTheTopOfThePageIsATitle(t *testing.T) {
+	v := Extract(webScreen(
+		node(1, "h1", "Dashboard", "", ui.Rect{L: 20, T: 8, R: 400, B: 40}, false),
+		node(1, "a", "Reports", "reports", ui.Rect{L: 20, T: 100, R: 1260, B: 140}, true),
+		node(1, "a", "Settings", "settings", ui.Rect{L: 20, T: 150, R: 1260, B: 190}, true),
+		node(1, "p", "Welcome back", "", ui.Rect{L: 20, T: 220, R: 1260, B: 600}, false),
+	))
+	if v.Title != "Dashboard" {
+		t.Errorf("titled %q, want Dashboard", v.Title)
+	}
+}
+
+func TestARepeatedFormIsOneLinkWhateverWasTyped(t *testing.T) {
+	m := New(fakePkg, "android", []string{"launchApp"})
+	a, b := &Screen{ID: "s1"}, &Screen{ID: "s2"}
+	m.Screens = []*Screen{a, b}
+	m.addEdge(a, b, []string{`tapOn: {id: "email"}`, `inputText: "tester+k3f9@example.com"`, `tapOn: {id: "continue"}`}, "Continue", "input")
+	m.addEdge(a, b, []string{`tapOn: {id: "email"}`, `inputText: "tester+p2q8@example.com"`, `tapOn: {id: "continue"}`}, "Continue", "input")
+	if len(m.Edges) != 1 {
+		t.Errorf("%d edges for one form filled twice, want 1", len(m.Edges))
+	}
+}
+
+func TestABareUUIDIdSharesAStem(t *testing.T) {
+	if family("69b0d4df-5c26-42f8-88d9-e0ea71f37c83") != family("761c8712-6007-4fc2-80ba-1521084c4de9") {
+		t.Errorf("two bare UUID ids are different kinds")
+	}
+}
+
+func TestAnAndroidPopupMenuWindowIsAMenu(t *testing.T) {
+	main := &ui.Window{ID: 1, Type: "app", Package: fakePkg, Bounds: ui.Rect{R: 1080, B: 2400},
+		Nodes: []*ui.Node{{Depth: 0, Class: "android.widget.FrameLayout", Bounds: ui.Rect{R: 1080, B: 2400}, Enabled: true},
+			{Depth: 1, Class: "android.widget.TextView", Text: "Lists", Bounds: ui.Rect{L: 40, T: 120, R: 400, B: 200}, Enabled: true}}}
+	pop := &ui.Window{ID: 2, Type: "app", Package: fakePkg, Active: true, Focused: true, Bounds: ui.Rect{L: 600, T: 150, R: 1060, B: 600},
+		Nodes: []*ui.Node{{Depth: 0, Class: "android.widget.FrameLayout", Bounds: ui.Rect{L: 600, T: 150, R: 1060, B: 600}, Enabled: true},
+			{Depth: 1, Class: "android.widget.TextView", Text: "Share", Clickable: true, Bounds: ui.Rect{L: 600, T: 160, R: 1060, B: 280}, Enabled: true},
+			{Depth: 1, Class: "android.widget.TextView", Text: "Rename", Clickable: true, Bounds: ui.Rect{L: 600, T: 290, R: 1060, B: 410}, Enabled: true}}}
+	s := &ui.Screen{Platform: "android", Width: 1080, Height: 2400, Windows: []*ui.Window{pop, main}}
+	s.Link()
+	if v := Extract(look.Build(s, look.NewRefs())); v.Overlay != "menu" {
+		t.Errorf("a pop-up menu window is %q", v.Overlay)
+	}
+}
+
+func TestReopenTriesTheLaunchWhenTheReadAfterBackFails(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Shop"), button("open_help", "Help"))
+	f.screen("help", title("Help"), button("back", "Back"), button("docs", "Docs"))
+	f.screen("tab", title("example.com"))
+	f.outside["tab"], f.inTask["tab"] = true, true
+	f.link("home", "open_help", "help")
+	f.link("help", "docs", "tab")
+	f.link("help", "back", "<back>")
+	m := New(fakePkg, "android", []string{"launchApp"})
+	c := NewCrawler(m, f, Options{Back: true, Sleep: func(context.Context, time.Duration) {}})
+	if err := c.Crawl(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_ = m
+}

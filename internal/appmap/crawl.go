@@ -46,7 +46,7 @@ var shortDeny = regexp.MustCompile(`(?i)\b(` + denyWords + `)\b`)
 
 var hasLetter = regexp.MustCompile(`\pL`)
 
-var backLike = regexp.MustCompile(`(?i)^(back|backbutton|header[-_ ]?back|nav[-_ ]?back|navigate up|close|dismiss|dismiss popup|cancel|not now|no thanks|(exit|close)( \w+){1,3})$`)
+var backLike = regexp.MustCompile(`(?i)^(back|backbutton|header[-_ ]?back|nav[-_ ]?back|navigate up|close|dismiss|dismiss popup|cancel|not now|no thanks|exit|(exit|close) (edit mode|editing|search|selection|select mode|full ?screen|preview|photo|image|reader( view)?|sheet|menu|dialog|panel))$`)
 
 var sheetGrabber = regexp.MustCompile(`(?i)^sheet grabber$`)
 
@@ -58,6 +58,7 @@ type Crawler struct {
 	at       *Screen
 	top      bool
 	done     int
+	kbTried  string
 	sinceCkp int
 	stopped  string
 }
@@ -141,7 +142,8 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if l.Keyboard && !c.Map.isExternal(l) {
+	if sig := strings.Join(Extract(l).Features, "|"); l.Keyboard && !c.Map.isExternal(l) && sig != c.kbTried {
+		c.kbTried = sig
 		if c.Dev.Run(ctx, []string{"hideKeyboard"}) == nil {
 			if next, err := c.Dev.Read(ctx); err == nil {
 				l = next
@@ -579,9 +581,18 @@ func (c *Crawler) edgesFrom(id string) []*Edge {
 	return edges
 }
 
+func scrolls(steps []string) bool {
+	for _, st := range steps {
+		if strings.HasPrefix(st, "scrollUntilVisible") {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Crawler) walk(ctx context.Context, s *Screen) bool {
 	for _, e := range c.route(c.at, s, maxHops) {
-		if len(e.Steps) > 1 && !c.top && !c.toTop(ctx, c.at) {
+		if scrolls(e.Steps) && !c.top && !c.toTop(ctx, c.at) {
 			return false
 		}
 		steps := append([]string(nil), e.Steps...)
@@ -612,10 +623,7 @@ func (c *Crawler) reopen(ctx context.Context) {
 			continue
 		}
 		l, v, err := c.read(ctx)
-		if err != nil {
-			return
-		}
-		if c.Map.isExternal(l) {
+		if err != nil || c.Map.isExternal(l) {
 			continue
 		}
 		if u, _ := c.landed(l, v); u != nil {
@@ -710,7 +718,7 @@ func (c *Crawler) viaTab(ctx context.Context, s *Screen) bool {
 				continue
 			}
 			for _, b := range t.Actions {
-				if control(b) != control(own) || b.Status != StatusPending || len(b.Reach) > 0 {
+				if control(t, b) != control(x, own) || b.Status != StatusPending || len(b.Reach) > 0 {
 					continue
 				}
 				u, err := c.try(ctx, t, b, nil, "tap")
@@ -743,7 +751,7 @@ func scrollsBack(l *look.Listing) bool {
 }
 
 func (c *Crawler) toTop(ctx context.Context, s *Screen) bool {
-	for i := 0; i < c.Opt.MaxScrolls*2; i++ {
+	for i := 0; i < c.Opt.MaxScrolls; i++ {
 		l, err := c.Dev.Read(ctx)
 		if err != nil {
 			return false
@@ -1106,7 +1114,7 @@ func wayBack(s, t *Screen) *Action {
 			continue
 		}
 		for _, a := range t.Actions {
-			if a.Status == StatusPending && !a.Selected && control(a) == control(own) {
+			if a.Status == StatusPending && !a.Selected && control(t, a) == control(s, own) {
 				return a
 			}
 		}
@@ -1116,11 +1124,16 @@ func wayBack(s, t *Screen) *Action {
 
 const barSize = 3
 
-func control(a *Action) string {
-	if a.ID != "" {
-		return "#" + a.ID
+func control(on *Screen, a *Action) string {
+	if a.ID == "" {
+		return a.Selector
 	}
-	return a.Selector
+	for _, b := range on.Actions {
+		if b != a && b.ID == a.ID {
+			return a.Selector
+		}
+	}
+	return "#" + a.ID
 }
 
 func inBar(s, t *Screen, own *Action) bool {
@@ -1129,17 +1142,17 @@ func inBar(s, t *Screen, own *Action) bool {
 	}
 	on := map[string]bool{}
 	for _, a := range t.Actions {
-		on[control(a)] = true
+		on[control(t, a)] = true
 	}
 	i := slices.Index(s.Actions, own)
-	if i < 0 || !on[control(own)] {
+	if i < 0 || !on[control(s, own)] {
 		return false
 	}
 	lo, hi := i, i
-	for lo > 0 && on[control(s.Actions[lo-1])] {
+	for lo > 0 && on[control(s, s.Actions[lo-1])] {
 		lo--
 	}
-	for hi < len(s.Actions)-1 && on[control(s.Actions[hi+1])] {
+	for hi < len(s.Actions)-1 && on[control(s, s.Actions[hi+1])] {
 		hi++
 	}
 	return hi-lo+1 >= barSize
