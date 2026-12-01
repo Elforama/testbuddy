@@ -428,7 +428,30 @@ func relabelled(from *Screen, v *View, a *Action) bool {
 			added++
 		}
 	}
-	return !have[a.Feature] && added == missing && kept >= 2
+	if v.Modal || have[a.Feature] || added != missing || kept < 2 {
+		return false
+	}
+	var gone []string
+	for _, f := range from.Core {
+		if !have[f] {
+			gone = append(gone, f)
+		}
+	}
+	for _, f := range v.Features {
+		if !core[f] && !slices.ContainsFunc(gone, func(g string) bool { return sameStart(f, g) }) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameStart(a, b string) bool {
+	ra, rb := []rune(a), []rune(b)
+	n := 0
+	for n < len(ra) && n < len(rb) && ra[n] == rb[n] {
+		n++
+	}
+	return n >= min(len(ra), len(rb), 16)
 }
 
 func retitled(s *Screen, v *View) bool {
@@ -644,6 +667,7 @@ func (c *Crawler) walk(ctx context.Context, s *Screen) bool {
 			c.why = fmt.Sprintf("%q led to %s, not %s", e.Label, c.name(c.at), c.name(c.Map.Screen(e.To)))
 			return false
 		}
+		c.why = ""
 	}
 	return c.at == s
 }
@@ -1249,7 +1273,7 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 				return
 			}
 			a.Status, a.Note = StatusFailed, err.Error()
-			if len(a.Reach) == 0 && c.notOnScreen(ctx, a) {
+			if len(a.Reach) == 0 && c.notOnScreen(ctx, s, a) {
 				a.Status, a.Note = StatusGone, "not on the screen when tried: "+firstLine(err.Error())
 			}
 			c.say("%s: tap %q failed: %v", c.name(s), a.Label, firstLine(err.Error()))
@@ -1261,7 +1285,7 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 	}
 }
 
-func (c *Crawler) notOnScreen(ctx context.Context, a *Action) bool {
+func (c *Crawler) notOnScreen(ctx context.Context, s *Screen, a *Action) bool {
 	for try := 0; try < 3; try++ {
 		if try > 0 {
 			c.Opt.Sleep(ctx, time.Second)
@@ -1270,9 +1294,13 @@ func (c *Crawler) notOnScreen(ctx context.Context, a *Action) bool {
 		if err != nil || c.Map.isExternal(l) {
 			return false
 		}
-		_, acts := c.parts(l, Extract(l))
-		for _, b := range acts {
-			if b.Selector == a.Selector {
+		v := Extract(l)
+		if u, _ := c.landed(l, v); u != s {
+			return false
+		}
+		els, _ := c.parts(l, v)
+		for _, e := range els {
+			if (e.Selector != "" && e.Selector == a.Selector) || (a.ID != "" && e.ID == a.ID) || (a.ID == "" && e.Label == a.Label && e.Kind == a.Kind) {
 				return false
 			}
 		}

@@ -142,8 +142,8 @@ func TestATapOnSomethingNoLongerThereIsNotRetried(t *testing.T) {
 	c.at, c.top = s, true
 	c.explore(context.Background(), s)
 	gone := s.Actions[len(s.Actions)-1]
-	if gone.Status == StatusFailed {
-		t.Errorf("a header no longer on the screen is %s, to be retried", gone.Status)
+	if gone.Status != StatusGone {
+		t.Errorf("a header no longer on the screen is %s, want gone", gone.Status)
 	}
 }
 
@@ -306,5 +306,20 @@ func TestAnAndroidSearchFieldsPlaceholderNamesTheScreen(t *testing.T) {
 	s.Link()
 	if got := Extract(look.Build(s, look.NewRefs())).Title; got != "Search items" {
 		t.Errorf("titled %q, want Search items", got)
+	}
+}
+
+func TestATapThatFailsOnAnotherScreenIsNotGone(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Groceries"), button("milk", "Milk"), button("eggs", "Eggs"), label("todo", "To do"))
+	f.screen("other", title("Settings"), button("wifi", "Wi-Fi"), label("v", "Version 1"))
+	m := New(fakePkg, "android", []string{"launchApp"})
+	c := NewCrawler(m, f, Options{Sleep: func(context.Context, time.Duration) {}})
+	f.Run(context.Background(), []string{"launchApp"})
+	l, v, _ := c.read(context.Background())
+	s := c.record(l, v, KindScreen, nil, nil, 0, "")
+	f.open("other")
+	if c.notOnScreen(context.Background(), s, s.Actions[0]) {
+		t.Errorf("Milk counts as gone while the device shows another screen")
 	}
 }

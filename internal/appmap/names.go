@@ -120,13 +120,13 @@ func besideBack(l *look.Listing, use func(*look.Element) bool) string {
 		var best *look.Element
 		for _, e := range l.Elements {
 			cy := (e.Bounds[1] + e.Bounds[3]) / 2
-			if isField(e.Kind) && e != b && cy >= b.Bounds[1] && cy <= b.Bounds[3] && e.Bounds[0] >= b.Bounds[2] {
+			if isField(e.Kind) && e != b && e.Covered == "" && onScreen(e) && cy >= b.Bounds[1] && cy <= b.Bounds[3] && e.Bounds[0] >= b.Bounds[2] {
 				if hint := fieldHint(l, e); titleWorthy(hint) && (best == nil || e.Bounds[0] < best.Bounds[0]) {
 					return hint
 				}
 				continue
 			}
-			if e == b || cy < b.Bounds[1] || cy > b.Bounds[3] || e.Bounds[0] < b.Bounds[2] || !use(e) || isField(e.Kind) || inControl(e) {
+			if e == b || cy < b.Bounds[1] || cy > b.Bounds[3] || e.Bounds[0] < b.Bounds[2] || !use(e) || isField(e.Kind) || inControl(l, e) {
 				continue
 			}
 			if e.Kind != "Text" && e.Kind != "View" && e.Kind != "Button" {
@@ -158,12 +158,12 @@ func fieldHint(l *look.Listing, f *look.Element) string {
 	return ""
 }
 
-func inControl(e *look.Element) bool {
+func inControl(l *look.Listing, e *look.Element) bool {
 	if e.Node == nil {
 		return false
 	}
 	for n := e.Node.Parent; n != nil; n = n.Parent {
-		if n.Clickable {
+		if n.Clickable && n.Bounds.W()*10 < l.Width*6 {
 			return true
 		}
 	}
