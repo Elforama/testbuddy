@@ -340,6 +340,7 @@ func Build(s *ui.Screen, refs *Refs) *Listing {
 		e.Ref = refs.get(e.key)
 	}
 	l.mark(s)
+	l.Elements = keyboardChromeless(s, l.Elements)
 	l.buildOutline(s, offscreen)
 	sort.SliceStable(l.Elements, func(i, j int) bool {
 		a, b := l.Elements[i].Node.Bounds, l.Elements[j].Node.Bounds
@@ -350,6 +351,42 @@ func Build(s *ui.Screen, refs *Refs) *Listing {
 	})
 	l.slots(idCount)
 	return l
+}
+
+func keyboardTop(s *ui.Screen) int {
+	top := 0
+	for _, w := range s.Windows {
+		for _, n := range w.Nodes {
+			if (w.Type == "keyboard" || n.ShortClass() == "Keyboard") && n.Bounds.B > n.Bounds.T && (top == 0 || n.Bounds.T < top) {
+				top = n.Bounds.T
+			}
+		}
+	}
+	return top
+}
+
+func inAssistantBar(n *ui.Node) bool {
+	for ; n != nil; n = n.Parent {
+		if n.ID == "SystemInputAssistantView" {
+			return true
+		}
+	}
+	return false
+}
+
+func keyboardChromeless(s *ui.Screen, els []*Element) []*Element {
+	top := keyboardTop(s)
+	if top == 0 {
+		return els
+	}
+	kept := els[:0]
+	for _, e := range els {
+		if inAssistantBar(e.Node) || (e.Covered == "" && e.Node.Bounds.T >= top) {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	return kept
 }
 
 func repeats(e, pe *Element, platform string) bool {

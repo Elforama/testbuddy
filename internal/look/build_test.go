@@ -502,3 +502,30 @@ func TestBuildIOSValueIsNotTheName(t *testing.T) {
 		t.Errorf("android: %v", got)
 	}
 }
+
+func TestTheKeyboardsSuggestionsAndKeysAreNotListed(t *testing.T) {
+	app := ios(
+		nd(2, "TextField", rect(20, 200, 370, 240), desc("I"), id("name"), focused),
+		nd(2, "Button", rect(20, 300, 370, 340), desc("Create list"), id("create")),
+		nd(2, "Other", rect(0, 450, 390, 495), id("SystemInputAssistantView")),
+		nd(3, "Button", rect(0, 450, 130, 495), desc("have")),
+		nd(3, "Button", rect(130, 450, 260, 495), desc("am")),
+		nd(2, "Button", rect(20, 790, 60, 830), desc("Emoji")),
+		nd(2, "Button", rect(330, 790, 370, 830), desc("Dictate")),
+	).Windows[0]
+	kb := &ui.Window{ID: 2, Type: "keyboard", Package: pkg, Bounds: rect(0, 495, 390, 844),
+		Nodes: []*ui.Node{nd(0, "Keyboard", rect(0, 495, 390, 780)), nd(1, "Key", rect(0, 500, 39, 550), desc("q"))}}
+	l := Build(screenOf("ios", 390, 844, app, kb), NewRefs())
+	if !l.Keyboard {
+		t.Errorf("no keyboard:\n%s", l.Text())
+	}
+	for _, e := range l.Elements {
+		switch e.Label {
+		case "have", "am", "Emoji", "Dictate", "q":
+			t.Errorf("listed the keyboard's %q:\n%s", e.Label, l.Text())
+		}
+	}
+	if len(l.Elements) != 2 {
+		t.Errorf("want the field and Create list, got:\n%s", l.Text())
+	}
+}
