@@ -44,6 +44,7 @@ type fakeApp struct {
 	refs      *look.Refs
 	over      map[string]string
 	floating  map[string]bool
+	sheet     map[string]bool
 	blank     int
 	slowStart int
 	splash    int
@@ -60,7 +61,7 @@ type fakeApp struct {
 
 func newFakeApp() *fakeApp {
 	return &fakeApp{screens: map[string][]widget{}, leads: map[string]string{}, gated: map[string]string{},
-		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}}
+		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}}
 }
 
 func (f *fakeApp) screen(name string, widgets ...widget) { f.screens[name] = widgets }
@@ -154,7 +155,7 @@ func (f *fakeApp) Read(ctx context.Context) (*look.Listing, error) {
 
 var (
 	selID   = regexp.MustCompile(`id: "((?:[^"\\]|\\.)*)"`)
-	selText = regexp.MustCompile(`(?:text: |^)"((?:[^"\\]|\\.)*)"`)
+	selText = regexp.MustCompile(`(?:text: |element: |^)"((?:[^"\\]|\\.)*)"`)
 )
 
 func unescape(quoted string) string {
@@ -222,13 +223,28 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 			if err != nil {
 				return err
 			}
-			if w.page < f.page {
+			if w.page < f.page && !strings.Contains(arg, "direction: UP") {
 				return fmt.Errorf("%s is above the view", arg)
 			}
 			f.page = w.page
+		case "swipe":
+			if !strings.Contains(arg, `"Sheet Grabber"`) || !strings.Contains(arg, "direction: DOWN") || !f.sheet[f.at] {
+				continue
+			}
+			prev := f.stack[len(f.stack)-1]
+			f.stack = f.stack[:len(f.stack)-1]
+			f.open(prev)
 		case "inputText":
 			f.typed[f.focus] = unescape(strings.Trim(arg, `"`))
 		case "tapOn":
+			if strings.Contains(arg, "point:") {
+				if f.floating[f.at] && len(f.stack) > 0 {
+					prev := f.stack[len(f.stack)-1]
+					f.stack = f.stack[:len(f.stack)-1]
+					f.open(prev)
+				}
+				continue
+			}
 			if f.splashing > 0 {
 				return fmt.Errorf("no element matches %s on the splash", arg)
 			}

@@ -248,7 +248,7 @@ func TestAnAliasAddedWhileACrawlRunsIsKept(t *testing.T) {
 	if err := m.Save(path); err != nil {
 		t.Fatal(err)
 	}
-	f.onLaunch = func() {
+	f.onScreen = func() {
 		m, err := appmap.Load(path)
 		if err != nil {
 			return

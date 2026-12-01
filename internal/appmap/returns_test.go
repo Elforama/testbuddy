@@ -94,3 +94,111 @@ func TestLeavingTheAppReopensItWhereItWas(t *testing.T) {
 		t.Errorf("the map never reopened the app without restarting it; runs: %q", f.runs)
 	}
 }
+
+func TestScrolledScreenScrollsBackUpInsteadOfRelaunching(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Home"), button("open_a", "Alpha"), onPage(1, button("open_b", "Beta")), onPage(2, button("open_c", "Gamma")))
+	for _, s := range []string{"a", "b", "c"} {
+		f.screen(s, title("Screen "+s), button("back", "Back"), label("x_"+s, "body "+s))
+		f.link(s, "back", "<back>")
+		f.link("home", "open_"+s, s)
+	}
+	m, _ := crawl(t, f, Options{})
+	screenNamed(t, m, "Screen c")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: Home is only scrolled down", m.Stats.Restores)
+	}
+}
+
+func TestDialogWithoutCancelClosesWithoutRelaunching(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Home"), button("open_size", "Size"), button("open_info", "Info"))
+	f.dialog("size", "home", title("Pick a size"), button("small", "Small"), button("large", "Large"))
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.link("home", "open_size", "size")
+	f.link("home", "open_info", "info")
+	f.link("size", "small", "<back>")
+	f.link("size", "large", "<back>")
+	f.link("info", "back", "<back>")
+	m, _ := crawl(t, f, Options{})
+	screenNamed(t, m, "Info")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: each choice closes the dialog", m.Stats.Restores)
+	}
+}
+
+func TestSheetIsSwipedAwayInsteadOfRelaunching(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Recipes"), button("open_filter", "Filter"), button("open_info", "Info"))
+	f.dialog("filter", "home", button("", "Sheet Grabber"), title("Meal"), button("breakfast", "Breakfast"), button("mains", "Mains"))
+	f.sheet["filter"] = true
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.link("home", "open_filter", "filter")
+	f.link("home", "open_info", "info")
+	f.link("info", "back", "<back>")
+	m, _ := crawl(t, f, Options{})
+	screenNamed(t, m, "Info")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: the sheet closes when swiped down", m.Stats.Restores)
+	}
+}
+
+func TestRelaunchSaysWhy(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Home"), button("open_end", "Dead end"), button("open_info", "Info"))
+	f.screen("end", title("The end"), label("z", "nothing to tap"))
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.link("home", "open_end", "end")
+	f.link("home", "open_info", "info")
+	f.link("info", "back", "<back>")
+	var said []string
+	m, _ := crawl(t, f, Options{Progress: func(s string) { said = append(said, s) }})
+	if m.Stats.Restores == 0 {
+		t.Fatal("want a relaunch: The end has no way out")
+	}
+	for _, s := range said {
+		if strings.Contains(s, "relaunch") && strings.Contains(s, `"The end"`) {
+			return
+		}
+	}
+	t.Errorf("no progress line says why the app was relaunched from The end:\n%s", strings.Join(said, "\n"))
+}
+
+func TestMenuClosesWithATapOutsideItInsteadOfRelaunching(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Lists"), button("open_more", "More"), button("open_info", "Info"))
+	f.screen("more", button("edit_lists", "Edit lists"), button("sort", "Sort by name"))
+	f.floating["more"] = true
+	f.screen("edit", title("Edit lists"), button("back", "Back"), label("hint", "Drag to reorder"))
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.link("home", "open_more", "more")
+	f.link("home", "open_info", "info")
+	f.link("more", "edit_lists", "edit")
+	f.link("edit", "back", "<back>")
+	f.link("info", "back", "<back>")
+	m, _ := crawl(t, f, Options{})
+	screenNamed(t, m, "Edit lists")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: a tap outside the menu closes it", m.Stats.Restores)
+	}
+}
+
+func TestATabTakesTheMapTowardsAScreenWithNoKnownRoute(t *testing.T) {
+	f := tabbedApp()
+	f.screen("you", append([]widget{title("You"), button("open_dev", "Developer")}, tabs("tab_you")...)...)
+	f.screen("dev", title("Developer"), button("back", "Back"), button("open_flags", "Flags"))
+	f.screen("alerts", append([]widget{title("Alerts"), label("a", "Push notifications")}, tabs("tab_you")...)...)
+	f.screen("flags", title("Flags"), button("back", "Back"), label("f", "is_pantry_enabled"))
+	f.link("you", "open_dev", "dev")
+	f.link("dev", "back", "alerts")
+	f.link("dev", "open_flags", "flags")
+	f.link("flags", "back", "<back>")
+	f.link("alerts", "tab_lists", "home")
+	f.link("alerts", "tab_recipes", "recipes")
+	f.link("alerts", "tab_you", "you")
+	m, _ := crawl(t, f, Options{})
+	screenNamed(t, m, "Flags")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: the You tab on Alerts leads back towards Developer", m.Stats.Restores)
+	}
+}

@@ -46,7 +46,9 @@ var shortDeny = regexp.MustCompile(`(?i)\b(` + denyWords + `)\b`)
 
 var hasLetter = regexp.MustCompile(`\pL`)
 
-var backLike = regexp.MustCompile(`(?i)^(back|backbutton|header[-_ ]?back|nav[-_ ]?back|navigate up|close|dismiss|cancel)$`)
+var backLike = regexp.MustCompile(`(?i)^(back|backbutton|header[-_ ]?back|nav[-_ ]?back|navigate up|close|dismiss|dismiss popup|cancel|not now|no thanks)$`)
+
+var sheetGrabber = regexp.MustCompile(`(?i)^sheet grabber$`)
 
 type Crawler struct {
 	Map *Map
@@ -277,6 +279,7 @@ func (c *Crawler) record(l *look.Listing, v *View, kind string, parent *Screen, 
 	s := &Screen{ID: m.nextID(), Kind: kind, Route: v.Route, Core: v.Features, Path: append([]string(nil), path...),
 		Depth: depth, Listing: l.Text(), Heading: v.Title}
 	s.Elements, s.Actions = c.parts(l, v)
+	s.Scrolled = !scrollsFurther(l)
 	s.Names.Title, s.Names.Via, s.Names.Headings = v.Title, tidy(via), v.Headings
 	if parent != nil && kind != KindScreen {
 		s.Parent = parent.ID
@@ -519,7 +522,7 @@ func (c *Crawler) route(from, to *Screen, hops int) []*Edge {
 		var next []string
 		for _, id := range level {
 			for _, e := range c.Map.EdgesFrom(id) {
-				if _, seen := via[e.To]; seen || len(e.Steps) != 1 || e.Kind != "tap" {
+				if _, seen := via[e.To]; seen || (e.Kind != "tap" && e.Kind != "dismiss" && e.Kind != "outside") {
 					continue
 				}
 				if s := c.Map.Screen(e.To); s == nil || s.Kind == KindExternal {
@@ -545,7 +548,9 @@ const maxHops = 4
 
 func (c *Crawler) walk(ctx context.Context, s *Screen) bool {
 	for _, e := range c.route(c.at, s, maxHops) {
-		if err := c.Dev.Run(ctx, []string{withTimeout(e.Steps[0], c.Opt.TapTimeout)}); err != nil {
+		steps := append([]string(nil), e.Steps...)
+		steps[len(steps)-1] = withTimeout(steps[len(steps)-1], c.Opt.TapTimeout)
+		if err := c.Dev.Run(ctx, steps); err != nil {
 			c.at = nil
 			return false
 		}
@@ -577,21 +582,41 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 	if c.at == nil {
 		c.reopen(ctx)
 	}
-	if c.at == s && c.top {
-		return nil
+	if c.at == nil {
+		if l, v, err := c.read(ctx); err == nil {
+			c.at, _ = c.landed(l, v)
+			c.top = false
+		}
 	}
 	if c.at != nil && c.at != s {
 		if e := c.shortcut(c.at, s); e != nil {
 			if err := c.Dev.Run(ctx, []string{withTimeout(e.Steps[0], c.Opt.TapTimeout)}); err == nil {
-				if ok, _ := c.arrive(ctx, s); ok {
-					return nil
-				}
+				c.arrive(ctx, s)
 			}
 		}
 	}
-	if c.at != nil && c.at != s && c.walk(ctx, s) {
-		return nil
+	for i := 0; i < maxHops && c.at != nil; i++ {
+		if c.at == s {
+			if c.top || c.toTop(ctx, s) {
+				return nil
+			}
+			break
+		}
+		if c.walk(ctx, s) {
+			return nil
+		}
+		if c.at == nil || c.at == s || c.viaTab(ctx, s) {
+			continue
+		}
+		if !c.escape(ctx, c.at, true) {
+			break
+		}
 	}
+	from := "a screen it does not know"
+	if c.at != nil {
+		from = c.name(c.at)
+	}
+	c.say("%s: relaunching the app to get back to it from %s", c.name(s), from)
 	err := c.restore(ctx, s)
 	if err == nil || ctx.Err() != nil {
 		return err
@@ -611,6 +636,121 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 		}
 	}
 	return err
+}
+
+func (c *Crawler) viaTab(ctx context.Context, s *Screen) bool {
+	t := c.at
+	for _, x := range c.Map.Screens {
+		if x == t || x.Kind == KindExternal || (x != s && c.route(x, s, maxHops) == nil) {
+			continue
+		}
+		for _, own := range x.Actions {
+			if !own.Selected {
+				continue
+			}
+			for _, b := range t.Actions {
+				if b.Selector != own.Selector || b.Status != StatusPending || len(b.Reach) > 0 {
+					continue
+				}
+				u, err := c.try(ctx, t, b, nil, "tap")
+				if err != nil {
+					b.Status, b.Note = StatusFailed, err.Error()
+					return false
+				}
+				b.Status, b.To = StatusDone, u.ID
+				return c.at != nil && c.at != t
+			}
+		}
+	}
+	return false
+}
+
+func (c *Crawler) toTop(ctx context.Context, s *Screen) bool {
+	for _, e := range s.Elements {
+		if e.Check == "" {
+			continue
+		}
+		if err := c.Dev.Run(ctx, []string{"scrollUntilVisible: {element: " + e.Check + ", direction: UP}"}); err != nil {
+			return false
+		}
+		ok, _ := c.arrive(ctx, s)
+		return ok
+	}
+	return false
+}
+
+func dismissStep(t *Screen) (string, string) {
+	for _, e := range t.Elements {
+		if sheetGrabber.MatchString(e.Label) {
+			return "swipe: {from: {text: " + strconv.Quote(e.Label) + "}, direction: DOWN}", "swipe the sheet down"
+		}
+	}
+	for _, e := range t.Elements {
+		if !e.Tappable && e.Check != "" && backLike.MatchString(e.Label) {
+			return "tapOn: " + e.Check, e.Label
+		}
+	}
+	return "", ""
+}
+
+func outsideTap(l *look.Listing) string {
+	if l == nil || l.Height == 0 || len(l.Elements) == 0 {
+		return ""
+	}
+	top, bottom := l.Height, 0
+	for _, e := range l.Elements {
+		if e.Bounds[3] > e.Bounds[1] {
+			top, bottom = min(top, e.Bounds[1]), max(bottom, e.Bounds[3])
+		}
+	}
+	y := -1
+	switch {
+	case top > l.Height*15/100:
+		y = top / 2
+	case bottom < l.Height*85/100:
+		y = (bottom + l.Height) / 2
+	}
+	if y < 0 {
+		return ""
+	}
+	return fmt.Sprintf(`tapOn: {point: "50%%,%d%%"}`, y*100/l.Height)
+}
+
+func (c *Crawler) escape(ctx context.Context, t *Screen, back bool) bool {
+	type way struct{ step, label, kind string }
+	var ways []way
+	if step, label := dismissStep(t); step != "" {
+		ways = append(ways, way{step, label, "dismiss"})
+	}
+	if back && c.Opt.Back {
+		ways = append(ways, way{"back", "back", "back"})
+	}
+	if l, err := c.Dev.Read(ctx); err == nil && !c.Map.isExternal(l) {
+		if step := outsideTap(l); step != "" {
+			ways = append(ways, way{step, "tap outside", "outside"})
+		}
+	}
+	for _, w := range ways {
+		if err := c.Dev.Run(ctx, []string{w.step}); err != nil {
+			c.at = nil
+			return false
+		}
+		l, v, err := c.after(ctx, t)
+		if err != nil {
+			c.at = nil
+			return false
+		}
+		u, _ := c.landed(l, v)
+		c.at, c.top = u, u != nil
+		if u == t {
+			continue
+		}
+		if u != nil {
+			c.Map.addEdge(t, u, []string{w.step}, w.label, w.kind)
+		}
+		return true
+	}
+	return false
 }
 
 func (c *Crawler) GoTo(ctx context.Context, s *Screen) error {
@@ -745,18 +885,40 @@ func (c *Crawler) comeBack(ctx context.Context, s, t *Screen, fromTop bool) {
 	if t.Depth >= c.Opt.MaxDepth {
 		return
 	}
-	a := wayBack(s, t)
-	if a == nil {
+	if a := wayBack(s, t); a != nil {
+		u, err := c.try(ctx, t, a, nil, "tap")
+		if err != nil {
+			a.Status, a.Note = StatusFailed, err.Error()
+			return
+		}
+		a.Status, a.To = StatusDone, u.ID
+		if u == s {
+			c.top = fromTop
+		}
 		return
 	}
-	u, err := c.try(ctx, t, a, nil, "tap")
-	if err != nil {
-		a.Status, a.Note = StatusFailed, err.Error()
+	if c.escape(ctx, t, false) || c.at != t {
 		return
 	}
-	a.Status, a.To = StatusDone, u.ID
-	if u == s {
-		c.top = fromTop
+	if t.Kind != KindScreen && t.Parent == s.ID {
+		c.closeOverlay(ctx, t)
+	}
+}
+
+func (c *Crawler) closeOverlay(ctx context.Context, t *Screen) {
+	for _, a := range t.Actions {
+		if c.at != t {
+			return
+		}
+		if a.Status != StatusPending || len(a.Reach) > 0 {
+			continue
+		}
+		u, err := c.try(ctx, t, a, nil, "tap")
+		if err != nil {
+			a.Status, a.Note = StatusFailed, err.Error()
+			return
+		}
+		a.Status, a.To = StatusDone, u.ID
 	}
 }
 
@@ -925,6 +1087,12 @@ func (c *Crawler) scan(ctx context.Context, s *Screen) {
 	sort.Strings(s.Extra)
 	c.Map.df = nil
 	c.at = nil
+	if l, v, err := c.read(ctx); err == nil {
+		if u, _ := c.landed(l, v); u == s {
+			c.at, c.top = s, false
+			c.toTop(ctx, s)
+		}
+	}
 	if added > 0 {
 		c.say("%s: scrolling showed %d more actions", c.name(s), added)
 	}

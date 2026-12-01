@@ -621,9 +621,12 @@ func TestAFirstScreenWithNothingToTapIsWaitedOut(t *testing.T) {
 	f := shop()
 	f.screen("<splash>", title("Loading..."))
 	f.splash = 12
+	f.screens["home"] = append(f.screens["home"], button("open_end", "Dead end"))
+	f.screen("end", title("The end"), label("z", "no way out"))
+	f.link("home", "open_end", "end")
 	m, _ := crawl(t, f, Options{})
 	screens, _, _, _ := m.count()
-	if screens != 8 || m.Root().Names.Display != "Shop" || m.Stats.Restores == 0 {
+	if screens != 9 || m.Root().Names.Display != "Shop" || m.Stats.Restores == 0 {
 		t.Fatalf("want the whole shop behind a splash that shows nothing to tap, also after %d relaunches, got %d screens:\n%s", m.Stats.Restores, screens, m.Summary(true))
 	}
 }
@@ -1039,8 +1042,15 @@ func TestAStateDoesNotTapAgainWhatItsScreenHasBelowTheFold(t *testing.T) {
 	f.link("help", "expand", "help_more")
 	f.link("help_more", "contact", "contact")
 	m, _ := crawl(t, f, Options{Back: true})
-	if n := f.tapped("help_more/contact"); n != 0 {
-		t.Fatalf("the state tapped its screen's Contact us again %d times:\n%s", n, m.Summary(true))
+	for _, s := range m.Screens {
+		if s.Kind != KindState {
+			continue
+		}
+		for _, a := range s.Actions {
+			if a.Label == "Contact us" && a.Status != StatusInherited {
+				t.Fatalf("the state explored its screen's Contact us again (%s):\n%s", a.Status, m.Summary(true))
+			}
+		}
 	}
 }
 
