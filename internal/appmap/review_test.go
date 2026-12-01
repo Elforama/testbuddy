@@ -286,8 +286,8 @@ func TestARowThatLoadsLateIsNotGone(t *testing.T) {
 	s.Actions = []*Action{late}
 	c.at, c.top = s, true
 	c.explore(context.Background(), s)
-	if late.Status == StatusGone {
-		t.Errorf("a row that showed up a moment later is gone")
+	if late.Status != StatusDone {
+		t.Errorf("a row that showed up a moment later is %s, want it tapped once it is there", late.Status)
 	}
 }
 
@@ -319,7 +319,7 @@ func TestATapThatFailsOnAnotherScreenIsNotGone(t *testing.T) {
 	l, v, _ := c.read(context.Background())
 	s := c.record(l, v, KindScreen, nil, nil, 0, "")
 	f.open("other")
-	if c.notOnScreen(context.Background(), s, s.Actions[0]) {
+	if c.onScreen(context.Background(), s, s.Actions[0]) == notShown {
 		t.Errorf("Milk counts as gone while the device shows another screen")
 	}
 }

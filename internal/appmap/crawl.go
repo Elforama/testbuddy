@@ -1264,6 +1264,17 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 			}
 		}
 		t, err := c.try(ctx, s, a, nil, "tap")
+		if err != nil && !errors.Is(err, errStateLimit) && ctx.Err() == nil && len(a.Reach) == 0 {
+			switch c.onScreen(ctx, s, a) {
+			case shownNow:
+				c.at, c.top = s, true
+				t, err = c.try(ctx, s, a, nil, "tap")
+			case notShown:
+				a.Status, a.Note = StatusGone, "not on the screen when tried: "+firstLine(err.Error())
+				c.say("%s: tap %q failed: %v", c.name(s), a.Label, firstLine(err.Error()))
+				continue
+			}
+		}
 		if errors.Is(err, errStateLimit) {
 			a.Status, a.Note = StatusDone, err.Error()
 			continue
@@ -1273,9 +1284,6 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 				return
 			}
 			a.Status, a.Note = StatusFailed, err.Error()
-			if len(a.Reach) == 0 && c.notOnScreen(ctx, s, a) {
-				a.Status, a.Note = StatusGone, "not on the screen when tried: "+firstLine(err.Error())
-			}
 			c.say("%s: tap %q failed: %v", c.name(s), a.Label, firstLine(err.Error()))
 			continue
 		}
@@ -1285,27 +1293,33 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 	}
 }
 
-func (c *Crawler) notOnScreen(ctx context.Context, s *Screen, a *Action) bool {
+const (
+	unsure = iota
+	shownNow
+	notShown
+)
+
+func (c *Crawler) onScreen(ctx context.Context, s *Screen, a *Action) int {
 	for try := 0; try < 3; try++ {
 		if try > 0 {
 			c.Opt.Sleep(ctx, time.Second)
 		}
 		l, err := c.Dev.Read(ctx)
 		if err != nil || c.Map.isExternal(l) {
-			return false
+			return unsure
 		}
 		v := Extract(l)
 		if u, _ := c.landed(l, v); u != s {
-			return false
+			return unsure
 		}
 		els, _ := c.parts(l, v)
 		for _, e := range els {
 			if (e.Selector != "" && e.Selector == a.Selector) || (a.ID != "" && e.ID == a.ID) || (a.ID == "" && e.Label == a.Label && e.Kind == a.Kind) {
-				return false
+				return shownNow
 			}
 		}
 	}
-	return true
+	return notShown
 }
 
 func firstLine(s string) string {
