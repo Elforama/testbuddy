@@ -120,7 +120,10 @@ func besideBack(l *look.Listing, use func(*look.Element) bool) string {
 		var best *look.Element
 		for _, e := range l.Elements {
 			cy := (e.Bounds[1] + e.Bounds[3]) / 2
-			if e == b || cy < b.Bounds[1] || cy > b.Bounds[3] || e.Bounds[0] < b.Bounds[2] || !use(e) || isField(e.Kind) {
+			if e == b || cy < b.Bounds[1] || cy > b.Bounds[3] || e.Bounds[0] < b.Bounds[2] || !use(e) || isField(e.Kind) || inControl(e) {
+				continue
+			}
+			if e.Kind != "Text" && e.Kind != "View" && e.Kind != "Button" {
 				continue
 			}
 			if e.Tappable && (e.ID != "" || e.Bounds[0]*2 > l.Width) {
@@ -135,6 +138,18 @@ func besideBack(l *look.Listing, use func(*look.Element) bool) string {
 		}
 	}
 	return ""
+}
+
+func inControl(e *look.Element) bool {
+	if e.Node == nil {
+		return false
+	}
+	for n := e.Node.Parent; n != nil; n = n.Parent {
+		if n.Clickable {
+			return true
+		}
+	}
+	return false
 }
 
 func inSelected(e *look.Element) bool {

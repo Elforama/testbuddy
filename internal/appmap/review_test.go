@@ -113,3 +113,16 @@ func TestAnAndroidPopupMenuWindowIsAMenu(t *testing.T) {
 		t.Errorf("a pop-up menu window is %q", v.Overlay)
 	}
 }
+
+func TestAnIconInsideAButtonBesideBackIsNotATitle(t *testing.T) {
+	options := node(1, "Button", "Recipe options", "recipe_overflow_menu_button", ui.Rect{L: 320, T: 60, R: 380, B: 110}, true)
+	v := Extract(iosScreen(
+		node(1, "Button", "Recipes", "BackButton", ui.Rect{L: 0, T: 60, R: 100, B: 110}, true),
+		options,
+		&ui.Node{Depth: 2, Class: "Image", Desc: "More", ID: "ellipsis", Bounds: ui.Rect{L: 330, T: 70, R: 370, B: 100}, Enabled: true},
+		node(1, "StaticText", "TB Pancakes", "", ui.Rect{L: 20, T: 200, R: 300, B: 240}, false),
+	))
+	if v.Title == "More" {
+		t.Errorf("titled by the icon inside Recipe options")
+	}
+}
