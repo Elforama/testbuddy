@@ -521,7 +521,7 @@ func (c *Crawler) route(from, to *Screen, hops int) []*Edge {
 	for n := 0; n < hops && len(level) > 0; n++ {
 		var next []string
 		for _, id := range level {
-			for _, e := range c.Map.EdgesFrom(id) {
+			for _, e := range c.edgesFrom(id) {
 				if _, seen := via[e.To]; seen || (e.Kind != "tap" && e.Kind != "dismiss" && e.Kind != "outside") {
 					continue
 				}
@@ -545,6 +545,26 @@ func (c *Crawler) route(from, to *Screen, hops int) []*Edge {
 }
 
 const maxHops = 4
+
+func (c *Crawler) edgesFrom(id string) []*Edge {
+	edges := c.Map.EdgesFrom(id)
+	x := c.Map.Screen(id)
+	if x == nil || x.Kind == KindScreen || x.Parent == "" {
+		return edges
+	}
+	inherited := map[string]bool{}
+	for _, a := range x.Actions {
+		if a.Status == StatusInherited {
+			inherited["tapOn: "+a.Selector] = true
+		}
+	}
+	for _, e := range c.Map.EdgesFrom(x.Parent) {
+		if e.To != id && len(e.Steps) == 1 && inherited[e.Steps[0]] {
+			edges = append(edges, &Edge{From: id, To: e.To, Steps: e.Steps, Label: e.Label, Kind: e.Kind})
+		}
+	}
+	return edges
+}
 
 func (c *Crawler) walk(ctx context.Context, s *Screen) bool {
 	for _, e := range c.route(c.at, s, maxHops) {
@@ -719,15 +739,30 @@ func outsideTap(l *look.Listing) string {
 func (c *Crawler) escape(ctx context.Context, t *Screen, back bool) bool {
 	type way struct{ step, label, kind string }
 	var ways []way
+	shown := map[string]bool{}
+	for _, a := range t.Actions {
+		shown[a.Selector] = true
+		if isBack(a) && (a.Status == StatusPending || a.Status == StatusInherited || a.Status == StatusDone) {
+			ways = append(ways, way{"tapOn: " + a.Selector, a.Label, "tap"})
+		}
+	}
 	if step, label := dismissStep(t); step != "" {
 		ways = append(ways, way{step, label, "dismiss"})
 	}
 	if back && c.Opt.Back {
 		ways = append(ways, way{"back", "back", "back"})
 	}
+	if !c.Opt.Back && c.Map.Platform == "ios" {
+		ways = append(ways, way{`swipe: {start: "1%,50%", end: "80%,50%"}`, "swipe from the left edge", "dismiss"})
+	}
 	if l, err := c.Dev.Read(ctx); err == nil && !c.Map.isExternal(l) {
 		if step := outsideTap(l); step != "" {
 			ways = append(ways, way{step, "tap outside", "outside"})
+		}
+	}
+	for _, e := range t.Elements {
+		if e.Tappable && e.Check != "" && !shown[e.Selector] && backLike.MatchString(e.Label) {
+			ways = append(ways, way{"tapOn: " + e.Check, e.Label, "tap"})
 		}
 	}
 	for _, w := range ways {
@@ -922,9 +957,13 @@ func (c *Crawler) closeOverlay(ctx context.Context, t *Screen) {
 	}
 }
 
+func isBack(a *Action) bool {
+	return len(a.Reach) == 0 && (backLike.MatchString(a.Label) || backLike.MatchString(a.ID))
+}
+
 func wayBack(s, t *Screen) *Action {
 	for _, a := range t.Actions {
-		if a.Status == StatusPending && (backLike.MatchString(a.Label) || backLike.MatchString(a.ID)) {
+		if (a.Status == StatusPending || a.Status == StatusInherited) && isBack(a) {
 			return a
 		}
 	}

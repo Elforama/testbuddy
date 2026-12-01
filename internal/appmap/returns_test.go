@@ -1,6 +1,7 @@
 package appmap
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -200,5 +201,65 @@ func TestATabTakesTheMapTowardsAScreenWithNoKnownRoute(t *testing.T) {
 	screenNamed(t, m, "Flags")
 	if m.Stats.Restores != 0 {
 		t.Errorf("%d relaunches, want none: the You tab on Alerts leads back towards Developer", m.Stats.Restores)
+	}
+}
+
+func TestAStateTakesTheBackButtonOfItsScreen(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Recipes"), button("open_recipe", "Pancakes"), button("open_info", "Info"))
+	recipe := []widget{title("Pancakes"), button("edit", "Edit"), button("back", "Back"), button("open_print", "Print"), label("serves", "2 servings")}
+	f.screen("print", title("Print"), button("back", "Back"), label("p", "Printer"))
+	f.link("recipe", "open_print", "print")
+	f.link("print", "back", "<back>")
+	f.screen("recipe", recipe...)
+	f.screen("editing", append(append([]widget{}, recipe...), label("editing", "Editing"))...)
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.link("home", "open_recipe", "recipe")
+	f.link("home", "open_info", "info")
+	f.link("recipe", "edit", "editing")
+	for _, s := range []string{"recipe", "editing", "info"} {
+		f.link(s, "back", "<back>")
+	}
+	m, _ := crawl(t, f, Options{})
+	screenNamed(t, m, "Print")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: the editing state has its screen's Back button", m.Stats.Restores)
+	}
+}
+
+func TestAnIOSScreenWithNoBackButtonIsSwipedBackFromTheEdge(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Upgrade"), button("open_terms", "Terms"), button("open_info", "Info"))
+	f.screen("terms", title("example.com"), button("stop", "Stop"))
+	f.edgeSwipe["terms"] = true
+	f.screen("info", title("Info"), button("back", "Back"), label("v", "Version 1"))
+	f.link("home", "open_terms", "terms")
+	f.link("home", "open_info", "info")
+	f.link("info", "back", "<back>")
+	m := New(fakePkg, "ios", []string{"launchApp"})
+	resume(t, f, m, Options{})
+	screenNamed(t, m, "Info")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: a swipe from the left edge closes the page", m.Stats.Restores)
+	}
+}
+
+func TestAStateUsesTheLinksOfItsScreen(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Recipes"), button("open_cuisine", "Cuisine"), button("open_filter", "Meal"), label("count", "12 recipes"))
+	f.dialog("filter", "home", title("Meal"), button("show", "Show 3 recipes"))
+	f.screen("filtered", title("Recipes"), button("clear", "Clear all"), button("open_cuisine", "Cuisine"), button("open_filter", "Meal"), label("count", "3 recipes"))
+	f.screen("cuisine", title("Cuisine"), button("back", "Back"), button("italian", "Italian"))
+	f.link("home", "open_filter", "filter")
+	f.link("home", "open_cuisine", "cuisine")
+	f.link("filtered", "open_filter", "filter")
+	f.link("filtered", "open_cuisine", "cuisine")
+	f.link("filtered", "clear", "filtered")
+	f.link("filter", "show", "filtered")
+	f.link("cuisine", "back", "<back>")
+	m, _ := crawl(t, f, Options{Deny: regexp.MustCompile(`(?i)^clear`)})
+	screenNamed(t, m, "Cuisine")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: filtered Recipes has the same Cuisine button", m.Stats.Restores)
 	}
 }

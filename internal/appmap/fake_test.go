@@ -45,6 +45,7 @@ type fakeApp struct {
 	over      map[string]string
 	floating  map[string]bool
 	sheet     map[string]bool
+	edgeSwipe map[string]bool
 	blank     int
 	slowStart int
 	splash    int
@@ -61,7 +62,7 @@ type fakeApp struct {
 
 func newFakeApp() *fakeApp {
 	return &fakeApp{screens: map[string][]widget{}, leads: map[string]string{}, gated: map[string]string{},
-		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}}
+		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}, edgeSwipe: map[string]bool{}}
 }
 
 func (f *fakeApp) screen(name string, widgets ...widget) { f.screens[name] = widgets }
@@ -228,6 +229,12 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 			}
 			f.page = w.page
 		case "swipe":
+			if strings.Contains(arg, `start: "1%,50%"`) && f.edgeSwipe[f.at] && len(f.stack) > 0 {
+				prev := f.stack[len(f.stack)-1]
+				f.stack = f.stack[:len(f.stack)-1]
+				f.open(prev)
+				continue
+			}
 			if !strings.Contains(arg, `"Sheet Grabber"`) || !strings.Contains(arg, "direction: DOWN") || !f.sheet[f.at] {
 				continue
 			}
