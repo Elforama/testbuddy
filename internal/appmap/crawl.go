@@ -687,7 +687,7 @@ func (c *Crawler) viaTab(ctx context.Context, s *Screen) bool {
 				continue
 			}
 			for _, b := range t.Actions {
-				if b.Selector != own.Selector || b.Status != StatusPending || len(b.Reach) > 0 {
+				if control(b) != control(own) || b.Status != StatusPending || len(b.Reach) > 0 {
 					continue
 				}
 				u, err := c.try(ctx, t, b, nil, "tap")
@@ -864,20 +864,38 @@ func sampleKey(a *Action) string {
 
 const rowsOfAShape = 3
 
-func rowKey(s *Screen, a *Action) string {
-	if key := sampleKey(a); key != "" || a.Shape == "" {
-		return key
+func idFamily(a *Action) string {
+	if f := family(a.ID); f != a.ID {
+		return f
 	}
-	n := 0
-	for _, b := range s.Actions {
-		if b.Shape == a.Shape && b.Kind == a.Kind {
-			n++
+	return ""
+}
+
+func rowShape(a *Action) string { return a.Shape }
+
+func rowKey(s *Screen, a *Action) string {
+	if a.Group != "" {
+		return sampleKey(a)
+	}
+	for _, k := range []struct {
+		name string
+		of   func(*Action) string
+	}{{"family", idFamily}, {"shape", rowShape}} {
+		key := k.of(a)
+		if key == "" || (k.name == "shape" && a.To == s.ID) {
+			continue
+		}
+		n := 0
+		for _, b := range s.Actions {
+			if b.Kind == a.Kind && k.of(b) == key {
+				n++
+			}
+		}
+		if n >= rowsOfAShape {
+			return a.Kind + "\x00" + k.name + "\x00" + key
 		}
 	}
-	if n < rowsOfAShape || a.To == s.ID {
-		return ""
-	}
-	return a.Kind + "\x00shape\x00" + a.Shape
+	return sampleKey(a)
 }
 
 func (c *Crawler) sampled(s *Screen, a *Action) (string, bool) {
@@ -1065,7 +1083,7 @@ func wayBack(s, t *Screen) *Action {
 			continue
 		}
 		for _, a := range t.Actions {
-			if a.Status == StatusPending && !a.Selected && a.Selector == own.Selector {
+			if a.Status == StatusPending && !a.Selected && control(a) == control(own) {
 				return a
 			}
 		}
@@ -1075,23 +1093,30 @@ func wayBack(s, t *Screen) *Action {
 
 const barSize = 3
 
+func control(a *Action) string {
+	if a.ID != "" {
+		return "#" + a.ID
+	}
+	return a.Selector
+}
+
 func inBar(s, t *Screen, own *Action) bool {
 	if !own.Selected {
 		return false
 	}
 	on := map[string]bool{}
 	for _, a := range t.Actions {
-		on[a.Selector] = true
+		on[control(a)] = true
 	}
 	i := slices.Index(s.Actions, own)
-	if i < 0 || !on[own.Selector] {
+	if i < 0 || !on[control(own)] {
 		return false
 	}
 	lo, hi := i, i
-	for lo > 0 && on[s.Actions[lo-1].Selector] {
+	for lo > 0 && on[control(s.Actions[lo-1])] {
 		lo--
 	}
-	for hi < len(s.Actions)-1 && on[s.Actions[hi+1].Selector] {
+	for hi < len(s.Actions)-1 && on[control(s.Actions[hi+1])] {
 		hi++
 	}
 	return hi-lo+1 >= barSize

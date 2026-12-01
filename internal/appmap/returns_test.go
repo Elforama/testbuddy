@@ -442,3 +442,41 @@ func TestAScreenThatOpensWithTheKeyboardIsReadWithoutIt(t *testing.T) {
 	m, _ := crawl(t, f, Options{})
 	screenNamed(t, m, "Picnic")
 }
+
+func TestATabBarIsKnownByItsIDsWhenASelectorNeedsMore(t *testing.T) {
+	tab := func(id, sel string, selected bool) *Action {
+		return &Action{Label: id, ID: id, Selector: sel, Status: StatusPending, Selected: selected}
+	}
+	lists := &Screen{ID: "s1", Kind: KindScreen, Actions: []*Action{
+		tab("lists", `{id: "lists"}`, true), tab("recipes", `{id: "recipes"}`, false), tab("pantry", `{id: "pantry"}`, false)}}
+	pantry := &Screen{ID: "s4", Kind: KindScreen, Actions: []*Action{
+		{Label: "Pantry", ID: "pantry_filter_pantry", Selector: `{id: "pantry_filter_pantry"}`, Status: StatusPending},
+		tab("lists", `{id: "lists"}`, false), tab("recipes", `{id: "recipes"}`, false), tab("pantry", `{id: "pantry", text: "Pantry"}`, true)}}
+	if a := wayBack(lists, pantry); a == nil || a.ID != "lists" {
+		t.Fatalf("way back from Pantry to Lists: %+v, want the Lists tab", a)
+	}
+}
+
+func TestCardsWhoseIDsShareAStemAreSampled(t *testing.T) {
+	f := newFakeApp()
+	ws := []widget{title("Recipes")}
+	ids := []string{"9f1c2a7e", "b3d04e11", "c77a9f02", "d1e5b6c3", "e08f2d94", "f6a31b5c", "a2c9e870", "b5f17d3a"}
+	for i, uid := range ids {
+		id := "recipe_card_" + uid
+		ws = append(ws, onPage(i/2, button(id, topicName(i+1)+" pie")))
+		f.link("home", id, "recipe")
+	}
+	f.screen("home", ws...)
+	f.screen("recipe", title("Recipe"), button("back", "Back"), label("serves", "2 servings"), label("steps", "Steps"))
+	f.link("recipe", "back", "<back>")
+	m, _ := crawl(t, f, Options{})
+	opened := 0
+	for _, tap := range f.taps {
+		if strings.HasPrefix(tap, "home/recipe_card_") {
+			opened++
+		}
+	}
+	if opened > 4 {
+		t.Errorf("opened %d recipe cards that all lead to the same recipe page:\n%s", opened, m.Summary(true))
+	}
+}
