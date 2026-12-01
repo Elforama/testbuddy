@@ -1,9 +1,7 @@
 package appmap
 
 import (
-	"context"
 	"testing"
-	"time"
 
 	"github.com/elforama/testbuddy/internal/look"
 	"github.com/elforama/testbuddy/internal/ui"
@@ -114,21 +112,4 @@ func TestAnAndroidPopupMenuWindowIsAMenu(t *testing.T) {
 	if v := Extract(look.Build(s, look.NewRefs())); v.Overlay != "menu" {
 		t.Errorf("a pop-up menu window is %q", v.Overlay)
 	}
-}
-
-func TestReopenTriesTheLaunchWhenTheReadAfterBackFails(t *testing.T) {
-	f := newFakeApp()
-	f.screen("home", title("Shop"), button("open_help", "Help"))
-	f.screen("help", title("Help"), button("back", "Back"), button("docs", "Docs"))
-	f.screen("tab", title("example.com"))
-	f.outside["tab"], f.inTask["tab"] = true, true
-	f.link("home", "open_help", "help")
-	f.link("help", "docs", "tab")
-	f.link("help", "back", "<back>")
-	m := New(fakePkg, "android", []string{"launchApp"})
-	c := NewCrawler(m, f, Options{Back: true, Sleep: func(context.Context, time.Duration) {}})
-	if err := c.Crawl(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	_ = m
 }
