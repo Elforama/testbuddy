@@ -24,6 +24,33 @@ func (m *Map) count() (screens, overlays, states, external int) {
 	return
 }
 
+var formNames = []struct{ form, one, many string }{
+	{"sheet", "bottom sheet", "bottom sheets"}, {"menu", "menu", "menus"}, {"dialog", "dialog", "dialogs"},
+	{"pop-up", "pop-up", "pop-ups"},
+}
+
+func (m *Map) forms() string {
+	count := map[string]int{}
+	for _, s := range m.Screens {
+		if s.Kind == KindOverlay && s.Form != "" {
+			count[s.Form]++
+		}
+	}
+	var parts []string
+	for _, f := range formNames {
+		switch n := count[f.form]; {
+		case n == 1:
+			parts = append(parts, "1 "+f.one)
+		case n > 1:
+			parts = append(parts, fmt.Sprintf("%d %s", n, f.many))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
+}
+
 func (m *Map) Headline() string {
 	sc, ov, st, ex := m.count()
 	pending, unreachable := 0, 0
@@ -33,7 +60,7 @@ func (m *Map) Headline() string {
 			unreachable++
 		}
 	}
-	line := fmt.Sprintf("%s %s: %d screens, %d overlays, %d states, %d edges", m.Platform, m.App, sc, ov, st, len(m.Edges))
+	line := fmt.Sprintf("%s %s: %d screens, %d overlays%s, %d states, %d edges", m.Platform, m.App, sc, ov, m.forms(), st, len(m.Edges))
 	if ex > 0 {
 		line += fmt.Sprintf(", %d links out of the app", ex)
 	}
@@ -56,6 +83,11 @@ func (m *Map) Summary(edges bool) string {
 		kind := ""
 		if s.Kind != KindScreen {
 			kind = " [" + s.Kind + "]"
+		}
+		for _, f := range formNames {
+			if s.Kind == KindOverlay && s.Form == f.form {
+				kind = " [" + f.one + "]"
+			}
 		}
 		aka := ""
 		if len(s.Names.Aliases) > 0 {

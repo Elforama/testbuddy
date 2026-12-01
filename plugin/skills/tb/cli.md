@@ -296,7 +296,8 @@ screens are found, reached and asserted by name, without exploring again.
 
 **Screens and names.** A screen is known by the ids on it and the labels of its controls, not
 by its text, so two products shown by one layout are one screen and a scrolled list is still
-the same screen. A dialog, sheet or drawer is an `overlay` of its screen, and a change that
+the same screen. A dialog, bottom sheet, menu or pop-up is an `overlay` of its screen, and
+the map says which (`[bottom sheet]`; the headline counts each form), and a change that
 keeps most of the screen (a revealed section, content that loaded late) is a `state`; both
 are named after their screen: `Overlays / Sheet`. Every screen keeps several names: its
 title or headings, the label that was tapped to open it, its route (the web), names given

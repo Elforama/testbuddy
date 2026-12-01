@@ -28,6 +28,7 @@ type View struct {
 	Headings []string
 	Route    string
 	Modal    bool
+	Overlay  string
 }
 
 var digitRun = regexp.MustCompile(`\d+`)
@@ -96,6 +97,59 @@ func elementFeature(e *look.Element, ids map[string]int) string {
 	return ""
 }
 
+var sheetMark = regexp.MustCompile(`(?i)^(sheet grabber|drag handle)$|^PopoverDismissRegion$|bottom_?sheet`)
+
+func overlayForm(l *look.Listing) string {
+	if l.Dialog != "" {
+		return "dialog"
+	}
+	for _, e := range l.Elements {
+		if sheetMark.MatchString(e.Label) || sheetMark.MatchString(e.ID) {
+			return "sheet"
+		}
+	}
+	if l.Screen != nil {
+		own := 0
+		form := ""
+		for _, w := range l.Screen.Windows {
+			if w.Type == "app" && w.Package == l.App && len(w.Nodes) > 0 {
+				own++
+			}
+			for _, n := range w.Nodes {
+				c := n.ShortClass()
+				switch {
+				case strings.Contains(c, "BottomSheet") || sheetMark.MatchString(n.ID):
+					return "sheet"
+				case c == "Alert" || strings.HasSuffix(c, "AlertDialog") || strings.HasSuffix(c, "AlertController"):
+					form = "dialog"
+				}
+			}
+		}
+		if form != "" {
+			return form
+		}
+		if own >= 2 {
+			return "dialog"
+		}
+	}
+	if l.Width == 0 || l.Height == 0 {
+		return ""
+	}
+	left, top, right, bottom, tappable := l.Width, l.Height, 0, 0, false
+	for _, e := range l.Elements {
+		if e.Covered != "" || e.Bounds[2] <= e.Bounds[0] {
+			continue
+		}
+		left, top = min(left, e.Bounds[0]), min(top, e.Bounds[1])
+		right, bottom = max(right, e.Bounds[2]), max(bottom, e.Bounds[3])
+		tappable = tappable || e.Tappable
+	}
+	if tappable && (right-left)*100 < l.Width*85 && (bottom-top)*100 < l.Height*70 {
+		return "menu"
+	}
+	return ""
+}
+
 func Extract(l *look.Listing) *View {
 	v := &View{ByRef: map[int]string{}, Group: map[int]string{}, Shape: map[int]string{}}
 	ids := idCounts(l)
@@ -131,6 +185,11 @@ func Extract(l *look.Listing) *View {
 			v.Modal = true
 		}
 	}
+	v.Overlay = overlayForm(l)
+	if v.Overlay == "" && v.Modal {
+		v.Overlay = "pop-up"
+	}
+	v.Modal = v.Overlay != ""
 	collapsed := map[int]string{}
 	var shape func(b *look.Block, loose bool) string
 	shape = func(b *look.Block, loose bool) string {

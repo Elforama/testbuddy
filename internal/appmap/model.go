@@ -59,6 +59,7 @@ type Stats struct {
 type Screen struct {
 	ID           string    `json:"id"`
 	Kind         string    `json:"kind"`
+	Form         string    `json:"form,omitempty"`
 	Parent       string    `json:"parent,omitempty"`
 	Names        Names     `json:"names"`
 	Route        string    `json:"route,omitempty"`

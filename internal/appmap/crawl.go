@@ -283,7 +283,11 @@ func (c *Crawler) parts(l *look.Listing, v *View) ([]Element, []*Action) {
 
 func (c *Crawler) record(l *look.Listing, v *View, kind string, parent *Screen, path []string, depth int, via string) *Screen {
 	m := c.Map
-	s := &Screen{ID: m.nextID(), Kind: kind, Route: v.Route, Core: v.Features, Path: append([]string(nil), path...),
+	form := ""
+	if kind == KindOverlay {
+		form = v.Overlay
+	}
+	s := &Screen{ID: m.nextID(), Kind: kind, Form: form, Route: v.Route, Core: v.Features, Path: append([]string(nil), path...),
 		Depth: depth, Listing: l.Text(), Heading: v.Title}
 	s.Elements, s.Actions = c.parts(l, v)
 	s.Scrolled = !scrollsFurther(l)
