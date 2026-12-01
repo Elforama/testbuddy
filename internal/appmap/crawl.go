@@ -59,6 +59,7 @@ type Crawler struct {
 	top      bool
 	done     int
 	kbTried  string
+	why      string
 	sinceCkp int
 	stopped  string
 }
@@ -368,6 +369,9 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 	if got.Screen != nil && got.Score >= SameScreen {
 		return got.Screen, false
 	}
+	if relabelled(from, v, a) {
+		return from, false
+	}
 	kind, parent := KindScreen, (*Screen)(nil)
 	switch {
 	case v.Modal || (m.partOf(from, v.Features) && !retitled(from, v)):
@@ -391,6 +395,40 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 		s.TitleMatters = true
 	}
 	return s, true
+}
+
+func relabelled(from *Screen, v *View, a *Action) bool {
+	if a == nil || a.Feature == "" || from.Kind == KindExternal || retitled(from, v) {
+		return false
+	}
+	have := map[string]bool{}
+	for _, f := range v.Features {
+		have[f] = true
+	}
+	rows := map[string]bool{}
+	for _, b := range from.Actions {
+		rows[b.Feature] = true
+	}
+	core := map[string]bool{}
+	missing, kept := 0, 0
+	for _, f := range from.Core {
+		core[f] = true
+		switch {
+		case have[f]:
+			kept++
+		case !rows[f]:
+			return false
+		default:
+			missing++
+		}
+	}
+	added := 0
+	for _, f := range v.Features {
+		if !core[f] {
+			added++
+		}
+	}
+	return !have[a.Feature] && added == missing && kept >= 2
 }
 
 func retitled(s *Screen, v *View) bool {
@@ -598,10 +636,12 @@ func (c *Crawler) walk(ctx context.Context, s *Screen) bool {
 		steps := append([]string(nil), e.Steps...)
 		steps[len(steps)-1] = withTimeout(steps[len(steps)-1], c.Opt.TapTimeout)
 		if err := c.Dev.Run(ctx, steps); err != nil {
+			c.why = fmt.Sprintf("%q failed: %s", e.Label, firstLine(err.Error()))
 			c.at = nil
 			return false
 		}
 		if ok, _ := c.arrive(ctx, c.Map.Screen(e.To)); !ok {
+			c.why = fmt.Sprintf("%q led to %s, not %s", e.Label, c.name(c.at), c.name(c.Map.Screen(e.To)))
 			return false
 		}
 	}
@@ -634,6 +674,7 @@ func (c *Crawler) reopen(ctx context.Context) {
 }
 
 func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
+	c.why = ""
 	if c.at == nil {
 		c.reopen(ctx)
 	}
@@ -656,8 +697,10 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 	}
 	if c.at != nil && c.at != s {
 		if e := c.shortcut(c.at, s); e != nil {
-			if err := c.Dev.Run(ctx, []string{withTimeout(e.Steps[0], c.Opt.TapTimeout)}); err == nil {
-				c.arrive(ctx, s)
+			if err := c.Dev.Run(ctx, []string{withTimeout(e.Steps[0], c.Opt.TapTimeout)}); err != nil {
+				c.why = fmt.Sprintf("%q failed: %s", e.Label, firstLine(err.Error()))
+			} else if ok, _ := c.arrive(ctx, s); !ok {
+				c.why = fmt.Sprintf("%q led to %s", e.Label, c.name(c.at))
 			}
 		}
 	}
@@ -684,6 +727,9 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 	}
 	if c.at != nil {
 		from = c.name(c.at)
+	}
+	if c.why != "" {
+		from += " (" + c.why + ")"
 	}
 	c.say("%s: relaunching the app to get back to it from %s", c.name(s), from)
 	err := c.restore(ctx, s)

@@ -120,6 +120,12 @@ func besideBack(l *look.Listing, use func(*look.Element) bool) string {
 		var best *look.Element
 		for _, e := range l.Elements {
 			cy := (e.Bounds[1] + e.Bounds[3]) / 2
+			if isField(e.Kind) && e != b && cy >= b.Bounds[1] && cy <= b.Bounds[3] && e.Bounds[0] >= b.Bounds[2] {
+				if hint := e.Hint; titleWorthy(hint) && (best == nil || e.Bounds[0] < best.Bounds[0]) {
+					return hint
+				}
+				continue
+			}
 			if e == b || cy < b.Bounds[1] || cy > b.Bounds[3] || e.Bounds[0] < b.Bounds[2] || !use(e) || isField(e.Kind) || inControl(e) {
 				continue
 			}

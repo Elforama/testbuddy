@@ -2,6 +2,7 @@ package appmap
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,5 +144,100 @@ func TestATapOnSomethingNoLongerThereIsNotRetried(t *testing.T) {
 	gone := s.Actions[len(s.Actions)-1]
 	if gone.Status == StatusFailed {
 		t.Errorf("a header no longer on the screen is %s, to be retried", gone.Status)
+	}
+}
+
+func TestATapThatOnlyRelabelsItsRowStaysOnTheScreen(t *testing.T) {
+	f := newFakeApp()
+	names := []string{"Tiles", "Rings", "Orbits", "Blobs"}
+	key := func(paused map[string]bool) string {
+		k := "home"
+		for _, n := range names {
+			if paused[n] {
+				k += "_" + n
+			}
+		}
+		return k
+	}
+	var build func(i int, paused map[string]bool)
+	build = func(i int, paused map[string]bool) {
+		if i == len(names) {
+			ws := []widget{title("Animations"), button("open_info", "About"), label("hint", "Tap one to pause it")}
+			for _, n := range names {
+				l := n + " loader"
+				if paused[n] {
+					l += ", Paused"
+				}
+				ws = append(ws, plainButton(l))
+			}
+			f.screen(key(paused), ws...)
+			f.link(key(paused), "open_info", "info")
+			for _, n := range names {
+				next := map[string]bool{}
+				for k, v := range paused {
+					next[k] = v
+				}
+				next[n] = !paused[n]
+				l := n + " loader"
+				if paused[n] {
+					l += ", Paused"
+				}
+				f.link(key(paused), l, key(next))
+			}
+			return
+		}
+		build(i+1, paused)
+		with := map[string]bool{names[i]: true}
+		for k, v := range paused {
+			with[k] = v
+		}
+		build(i+1, with)
+	}
+	build(0, map[string]bool{})
+	f.screen("info", title("About"), button("back", "Back"), label("v", "Version 1"))
+	f.link("info", "back", "<back>")
+	m, _ := crawl(t, f, Options{})
+	for _, s := range m.Screens {
+		if s.Kind == KindState {
+			t.Fatalf("pausing an animation made a state %q:\n%s", s.Names.Display, m.Summary(true))
+		}
+	}
+}
+
+func TestARelaunchSaysWhatWentWrongOnTheWayBack(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Home"), button("open_a", "Alpha"), button("open_b", "Beta"))
+	f.screen("a", title("Alpha"), button("back", "Back"), label("x", "a"))
+	f.screen("b", title("Beta"), button("back", "Back"), label("y", "b"))
+	f.link("home", "open_a", "a")
+	f.link("home", "open_b", "b")
+	f.link("a", "back", "<back>")
+	f.link("b", "back", "<back>")
+	m, c := crawl(t, f, Options{})
+	var said []string
+	c.Opt.Progress = func(s string) { said = append(said, s) }
+	f.fail["a/back"] = true
+	f.stack = []string{"home"}
+	f.open("a")
+	c.GoTo(context.Background(), screenNamed(t, m, "Beta"))
+	for _, s := range said {
+		if strings.Contains(s, "relaunching") && strings.Contains(s, "did not respond") {
+			return
+		}
+	}
+	t.Errorf("the relaunch does not say the Back tap failed:\n%s", strings.Join(said, "\n"))
+}
+
+func TestASearchFieldBesideBackNamesTheScreen(t *testing.T) {
+	field := &ui.Node{Depth: 1, Class: "TextField", Hint: "Search items", ID: "list_search_field", Bounds: ui.Rect{L: 70, T: 60, R: 300, B: 110}, Enabled: true, Focused: true, Clickable: true}
+	v := Extract(iosScreen(
+		node(1, "Button", "Back", "", ui.Rect{L: 0, T: 60, R: 60, B: 110}, true),
+		field,
+		node(1, "Button", "Clear search", "", ui.Rect{L: 320, T: 60, R: 380, B: 110}, true),
+		node(1, "StaticText", "TO DO", "", ui.Rect{L: 20, T: 160, R: 120, B: 190}, false),
+		node(1, "Button", "Milk", "item_name_cdaff486-4f01-4a50-bf05-a999654af094", ui.Rect{L: 20, T: 200, R: 370, B: 260}, true),
+	))
+	if v.Title != "Search items" {
+		t.Errorf("titled %q, want Search items", v.Title)
 	}
 }
