@@ -120,3 +120,14 @@ func TestATitleComesFromTheTopBarBesideBack(t *testing.T) {
 		t.Errorf("titled %q, want TB Groceries", v.Title)
 	}
 }
+
+func TestASheetWhoseDismissAreaHasNoIDIsNamedByItsTitle(t *testing.T) {
+	v := Extract(iosScreen(
+		node(1, "Other", "dismiss popup", "", ui.Rect{R: 390, B: 844}, false),
+		node(1, "StaticText", "Meal", "", ui.Rect{L: 27, T: 193, R: 103, B: 218}, false),
+		node(1, "Button", "Breakfast", "meal_breakfast", ui.Rect{L: 27, T: 260, R: 150, B: 300}, true),
+	))
+	if v.Title != "Meal" || v.Overlay != "sheet" {
+		t.Errorf("titled %q as %q, want Meal as a sheet", v.Title, v.Overlay)
+	}
+}

@@ -561,3 +561,31 @@ func TestEditModeIsLeftByItsExitButton(t *testing.T) {
 		t.Errorf("%d relaunches, want none: Exit edit mode leaves edit mode:\n%s", m.Stats.Restores, m.Summary(true))
 	}
 }
+
+func TestARouteThatScrollsDownStartsFromTheTop(t *testing.T) {
+	f := newFakeApp()
+	f.screen("you", title("You"), button("open_edit", "Edit profile"), onPage(1, button("open_dev", "Developer settings")),
+		onPage(2, button("open_rate", "Rate the app")))
+	f.keepPage["you"] = true
+	f.screen("dev", title("Developer"), button("back", "Back"), button("flags", "Flags"))
+	f.screen("rate", title("Rate"), button("back", "Back"), label("stars", "Five stars"))
+	f.screen("edit", title("Edit"), button("back", "Back"), label("name", "Test User"))
+	f.screen("flags", title("Flags"), button("back", "Back"), label("f", "is_pantry_enabled"))
+	f.link("you", "open_edit", "edit")
+	f.link("you", "open_dev", "dev")
+	f.link("you", "open_rate", "rate")
+	f.link("dev", "flags", "flags")
+	for _, s := range []string{"dev", "rate", "edit", "flags"} {
+		f.link(s, "back", "<back>")
+	}
+	f.screens["home"] = f.screens["you"]
+	for k, v := range map[string]string{"open_edit": "edit", "open_dev": "dev", "open_rate": "rate"} {
+		f.link("home", k, v)
+	}
+	f.keepPage["home"] = true
+	m, _ := crawl(t, f, Options{})
+	screenNamed(t, m, "Flags")
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: You is only scrolled further down than the route starts", m.Stats.Restores)
+	}
+}

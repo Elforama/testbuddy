@@ -226,6 +226,7 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 				continue
 			}
 			f.stack = nil
+			f.lastPage = map[string]int{}
 			f.open("home")
 			f.blank = f.slowStart
 			f.splashing = f.splash

@@ -102,7 +102,7 @@ func elementFeature(e *look.Element, ids map[string]int) string {
 	return ""
 }
 
-var sheetMark = regexp.MustCompile(`(?i)^(sheet grabber|drag handle)$|^PopoverDismissRegion$|bottom_?sheet`)
+var sheetMark = regexp.MustCompile(`(?i)^(sheet grabber|drag handle|dismiss popup)$|^PopoverDismissRegion$|bottom_?sheet`)
 
 func overlayForm(l *look.Listing) string {
 	if l.Dialog != "" {

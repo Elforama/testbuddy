@@ -580,6 +580,9 @@ func (c *Crawler) edgesFrom(id string) []*Edge {
 
 func (c *Crawler) walk(ctx context.Context, s *Screen) bool {
 	for _, e := range c.route(c.at, s, maxHops) {
+		if len(e.Steps) > 1 && !c.top && !c.toTop(ctx, c.at) {
+			return false
+		}
 		steps := append([]string(nil), e.Steps...)
 		steps[len(steps)-1] = withTimeout(steps[len(steps)-1], c.Opt.TapTimeout)
 		if err := c.Dev.Run(ctx, steps); err != nil {
