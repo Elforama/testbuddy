@@ -526,3 +526,38 @@ func TestACustomTabOnTopOfTheAppIsClosedWithBack(t *testing.T) {
 		t.Errorf("%d relaunches, want none: Back closes the custom tab", m.Stats.Restores)
 	}
 }
+
+func TestAScreenComingBackScrolledIsNotANewScreen(t *testing.T) {
+	f := tabbedApp()
+	f.screen("you", append([]widget{button("open_profile", "Edit profile"), title("You"), label("email", "me@example.com"),
+		onPage(1, label("alerts", "Alerts when someone changes a shared list")), onPage(1, button("open_dev", "Developer settings"))},
+		tabs("tab_you")...)...)
+	f.keepPage["you"] = true
+	f.screen("profile", title("Profile"), button("back", "Back"), label("name", "Test User"))
+	f.screen("dev", title("Developer"), button("back", "Back"), label("mode", "Storage"))
+	f.link("you", "open_profile", "profile")
+	f.link("you", "open_dev", "dev")
+	f.link("profile", "back", "<back>")
+	f.link("dev", "back", "<back>")
+	m, _ := crawl(t, f, Options{})
+	for _, s := range m.Screens {
+		if s.Names.Display == "Alerts when someone changes a shared list" {
+			t.Fatalf("You scrolled down became a screen of its own:\n%s", m.Summary(true))
+		}
+	}
+}
+
+func TestEditModeIsLeftByItsExitButton(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Lists"), button("open_more", "More"), label("row", "Groceries"), label("row2", "Party"))
+	f.screen("more", button("edit_lists", "Edit lists"), button("sort", "Sort by name"))
+	f.floating["more"] = true
+	f.screen("editing", title("Lists"), button("exit_edit", "Exit edit mode"), label("row", "Groceries"), label("row2", "Party"))
+	f.link("home", "open_more", "more")
+	f.link("more", "edit_lists", "editing")
+	f.link("editing", "exit_edit", "home")
+	m, _ := crawl(t, f, Options{})
+	if m.Stats.Restores != 0 {
+		t.Errorf("%d relaunches, want none: Exit edit mode leaves edit mode:\n%s", m.Stats.Restores, m.Summary(true))
+	}
+}

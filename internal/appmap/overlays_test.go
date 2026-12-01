@@ -107,3 +107,16 @@ func TestATitleIsNotTakenFromASelectedChip(t *testing.T) {
 		t.Errorf("titled %q, want Lists", v.Title)
 	}
 }
+
+func TestATitleComesFromTheTopBarBesideBack(t *testing.T) {
+	v := Extract(iosScreen(
+		node(1, "Button", "Back", "", ui.Rect{L: 0, T: 60, R: 60, B: 110}, true),
+		node(1, "Button", "TB Groceries", "", ui.Rect{L: 70, T: 60, R: 300, B: 110}, true),
+		node(1, "Button", "More options", "list_overflow_menu_button", ui.Rect{L: 330, T: 60, R: 380, B: 110}, true),
+		node(1, "StaticText", "TO DO", "", ui.Rect{L: 20, T: 160, R: 120, B: 190}, false),
+		node(1, "Button", "Milk", "item_name_cdaff486-4f01-4a50-bf05-a999654af094", ui.Rect{L: 20, T: 200, R: 370, B: 260}, true),
+	))
+	if v.Title != "TB Groceries" {
+		t.Errorf("titled %q, want TB Groceries", v.Title)
+	}
+}

@@ -50,6 +50,8 @@ type fakeApp struct {
 	edgeSwipe map[string]bool
 	keyboard  map[string]bool
 	inTask    map[string]bool
+	keepPage  map[string]bool
+	lastPage  map[string]int
 	typing    bool
 	blank     int
 	slowStart int
@@ -67,7 +69,7 @@ type fakeApp struct {
 
 func newFakeApp() *fakeApp {
 	return &fakeApp{screens: map[string][]widget{}, leads: map[string]string{}, gated: map[string]string{},
-		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}, edgeSwipe: map[string]bool{}, keyboard: map[string]bool{}, inTask: map[string]bool{}}
+		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}, edgeSwipe: map[string]bool{}, keyboard: map[string]bool{}, inTask: map[string]bool{}, keepPage: map[string]bool{}, lastPage: map[string]int{}}
 }
 
 func (f *fakeApp) screen(name string, widgets ...widget) { f.screens[name] = widgets }
@@ -201,7 +203,11 @@ func (f *fakeApp) open(name string) {
 		f.before, f.stale = f.at, f.lag
 	}
 	f.typing = f.keyboard[name]
+	f.lastPage[f.at] = f.page
 	f.at, f.page, f.typed, f.focus = name, 0, map[string]string{}, ""
+	if f.keepPage[name] {
+		f.page = f.lastPage[name]
+	}
 }
 
 func (f *fakeApp) Run(ctx context.Context, steps []string) error {

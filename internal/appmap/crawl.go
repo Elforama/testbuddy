@@ -46,7 +46,7 @@ var shortDeny = regexp.MustCompile(`(?i)\b(` + denyWords + `)\b`)
 
 var hasLetter = regexp.MustCompile(`\pL`)
 
-var backLike = regexp.MustCompile(`(?i)^(back|backbutton|header[-_ ]?back|nav[-_ ]?back|navigate up|close|dismiss|dismiss popup|cancel|not now|no thanks)$`)
+var backLike = regexp.MustCompile(`(?i)^(back|backbutton|header[-_ ]?back|nav[-_ ]?back|navigate up|close|dismiss|dismiss popup|cancel|not now|no thanks|(exit|close)( \w+){1,3})$`)
 
 var sheetGrabber = regexp.MustCompile(`(?i)^sheet grabber$`)
 
@@ -355,7 +355,7 @@ func (c *Crawler) classify(from *Screen, l *look.Listing, v *View, steps []strin
 		return from, false
 	}
 	got := m.Match(v)
-	if x := got.Screen; x != nil && got.Score >= SameScreen && x.Kind == KindScreen && retitled(x, v) && !c.leadsTo(from, a, x) {
+	if x := got.Screen; x != nil && got.Score >= SameScreen && x.Kind == KindScreen && retitled(x, v) && !scrollsBack(l) && !c.leadsTo(from, a, x) {
 		if rowKey(from, a) == "" || x == from || !c.rowsAgree(from, a, x) {
 			x.TitleMatters = true
 			got = m.Match(v)
