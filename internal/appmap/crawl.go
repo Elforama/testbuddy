@@ -711,10 +711,11 @@ func (c *Crawler) goTo(ctx context.Context, s *Screen) error {
 			}
 			break
 		}
+		from := c.at
 		if c.walk(ctx, s) {
 			return nil
 		}
-		if c.at == nil || c.at == s || c.viaTab(ctx, s) {
+		if c.at == nil || c.at == s || c.at != from || c.viaTab(ctx, s) {
 			continue
 		}
 		if !c.escape(ctx, c.at, true) {

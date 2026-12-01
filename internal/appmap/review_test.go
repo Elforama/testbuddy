@@ -241,3 +241,28 @@ func TestASearchFieldBesideBackNamesTheScreen(t *testing.T) {
 		t.Errorf("titled %q, want Search items", v.Title)
 	}
 }
+
+func TestAStepThatLandsElsewhereGoesOnFromThere(t *testing.T) {
+	f := tabbedApp()
+	f.screen("home", append([]widget{title("Lists"), button("open_pay", "Upgrade")}, tabs("tab_lists")...)...)
+	f.screen("you", append([]widget{title("You"), button("open_pay", "Upgrade"), button("open_dev", "Developer")}, tabs("tab_you")...)...)
+	f.screen("pay", title("Go Pro"), button("close", "Close"), label("price", "$9.99"))
+	f.screen("dev", title("Developer"), button("back", "Back"), label("mode", "Storage"))
+	f.link("home", "open_pay", "pay")
+	f.link("you", "open_pay", "pay")
+	f.link("you", "open_dev", "dev")
+	f.link("pay", "close", "<back>")
+	f.link("dev", "back", "<back>")
+	m, c := crawl(t, f, Options{})
+	f.Run(context.Background(), []string{"launchApp", `tapOn: {id: "open_pay"}`})
+	c.at, c.top = screenNamed(t, m, "Go Pro"), true
+	f.runs = nil
+	if err := c.GoTo(context.Background(), screenNamed(t, m, "Developer")); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.runs {
+		if len(r) > 0 && r[0] == "launchApp" {
+			t.Fatalf("relaunched though Close led to Lists, two taps from Developer; runs: %q", f.runs)
+		}
+	}
+}
