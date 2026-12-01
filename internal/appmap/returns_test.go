@@ -589,3 +589,14 @@ func TestARouteThatScrollsDownStartsFromTheTop(t *testing.T) {
 		t.Errorf("%d relaunches, want none: You is only scrolled further down than the route starts", m.Stats.Restores)
 	}
 }
+
+func TestAStartThatFailsOnceIsTriedAgain(t *testing.T) {
+	f := shop()
+	f.failLaunches = 1
+	m := New(fakePkg, "android", []string{"launchApp"})
+	c := NewCrawler(m, f, Options{Back: true, Sleep: func(context.Context, time.Duration) {}})
+	if err := c.Crawl(context.Background()); err != nil {
+		t.Fatalf("one failed start ended the map: %v", err)
+	}
+	screenNamed(t, m, "Settings")
+}

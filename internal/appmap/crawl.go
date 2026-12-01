@@ -1379,7 +1379,12 @@ func (c *Crawler) Crawl(ctx context.Context) error {
 		m.Finish()
 	}()
 	if len(m.Screens) == 0 {
-		if err := c.Dev.Run(ctx, m.Start); err != nil {
+		err := c.Dev.Run(ctx, m.Start)
+		if err != nil && ctx.Err() == nil {
+			c.Opt.Sleep(ctx, 2*time.Second)
+			err = c.Dev.Run(ctx, m.Start)
+		}
+		if err != nil {
 			return fmt.Errorf("starting the app: %v", err)
 		}
 		l, v, err := c.launched(ctx)

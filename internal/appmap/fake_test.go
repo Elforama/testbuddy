@@ -33,38 +33,39 @@ func current(w widget) widget            { w.selected = true; return w }
 func row(w widget, sub ...string) widget { w.sub = sub; return w }
 
 type fakeApp struct {
-	screens   map[string][]widget
-	leads     map[string]string
-	gated     map[string]string
-	slow      map[string]int
-	outside   map[string]bool
-	at        string
-	stack     []string
-	page      int
-	typed     map[string]string
-	focus     string
-	refs      *look.Refs
-	over      map[string]string
-	floating  map[string]bool
-	sheet     map[string]bool
-	edgeSwipe map[string]bool
-	keyboard  map[string]bool
-	inTask    map[string]bool
-	keepPage  map[string]bool
-	lastPage  map[string]int
-	typing    bool
-	blank     int
-	slowStart int
-	splash    int
-	splashing int
-	lag       int
-	stale     int
-	before    string
-	runs      [][]string
-	taps      []string
-	fail      map[string]bool
-	deaf      bool
-	unread    bool
+	screens      map[string][]widget
+	leads        map[string]string
+	gated        map[string]string
+	slow         map[string]int
+	outside      map[string]bool
+	at           string
+	stack        []string
+	page         int
+	typed        map[string]string
+	focus        string
+	refs         *look.Refs
+	over         map[string]string
+	floating     map[string]bool
+	sheet        map[string]bool
+	edgeSwipe    map[string]bool
+	keyboard     map[string]bool
+	inTask       map[string]bool
+	keepPage     map[string]bool
+	failLaunches int
+	lastPage     map[string]int
+	typing       bool
+	blank        int
+	slowStart    int
+	splash       int
+	splashing    int
+	lag          int
+	stale        int
+	before       string
+	runs         [][]string
+	taps         []string
+	fail         map[string]bool
+	deaf         bool
+	unread       bool
 }
 
 func newFakeApp() *fakeApp {
@@ -216,6 +217,10 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 		name, arg, _ := strings.Cut(step, ": ")
 		switch name {
 		case "launchApp":
+			if f.failLaunches > 0 {
+				f.failLaunches--
+				return fmt.Errorf("agent did not answer \"awaitPackage\" within 25s")
+			}
 			if arg == "{stopApp: false}" && f.inTask[f.at] {
 				continue
 			}
