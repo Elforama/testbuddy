@@ -164,7 +164,13 @@ Full format: [flows.md](flows.md).
 ## Map an app, then work by screen name
 
 For more than a quick check, map the app once: `tb map -d DEVICE --app APP_ID --time 10m`
-(it does not tap labels like delete, pay, send, sign out and the like). Start
+(it does not tap labels like delete, pay, send, sign out and the like; its summary at the
+end lists each action it held back, by screen, in text output only, not in `--json`). `--deny RE` replaces that built-in list, so repeat its
+words to keep them; `--allow RE` lets matches through; the map keeps both for later runs.
+`--start-flow login.yaml` signs in after each launch (on a saved map, only with `--fresh`), `--inputs auto` fills fields with a sample of
+each field's type, and `--shots DIR` saves a screenshot of each new screen. It gets back to
+screens by closing dialogs and sheets, Back, tab bars and known routes, and relaunches only
+when those fail, saying why. Start
 every task on a mapped app with `tb map show`: one line per screen, its id, name and aliases.
 Name screens the way that list does, or by id (`s12`). When the screen you mean goes by
 another name in your task, add that name with `tb map alias "basket, shopping cart" --screen s7`
@@ -173,7 +179,7 @@ flow that reaches one, `tb map leads "Save" --on "Edit form" --to "Home" --run` 
 a button leads where it should, and `tb map go "Settings"` puts the device there to explore
 from. A name that fits several screens, or none, lists candidates with their buttons: pick one by id,
 never guess, then `tb map alias` your word onto it. After the app changes, `tb map check -d DEVICE` walks every mapped link again and
-lists what moved (exit 1); `tb map` with `--fresh` remaps it and keeps your names and aliases. See
+lists what moved (exit 1); `tb map show --html` writes the whole map as a page; `tb map` with `--fresh` remaps it and keeps your names and aliases. See
 [cli.md](cli.md#map-an-app).
 
 ## Gotchas (read before diagnosing a failure)

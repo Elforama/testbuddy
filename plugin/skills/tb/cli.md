@@ -190,7 +190,9 @@ row:
 iOS element's accessibility value, such as a stepper's count, when it has a label), `type=`
 (a field's input type, such as `type=email`, where Android or the web says it), `focused`,
 `checked`/`unchecked`, `selected`, `disabled`, `scrollable`. Refs are valid until the screen
-changes; use them in `tb do` (`tapOn: @12`), never in saved flows.
+changes; use them in `tb do` (`tapOn: @12`), never in saved flows. While the keyboard is up,
+its keys and the bar of suggestions above it are left out; a `Keyboard` line says it is up
+(`"keyboard": true` in `--json`).
 
 Indentation shows layout, only where it adds something. Unindented lines stack top to
 bottom. A header groups what is under it: `row:` (side by side), `grid 3 cols:`, `column:`
@@ -229,6 +231,8 @@ The same listing as data:
 (`layout`: `row`, `grid` with `cols`, `column`; optional `id`, `scrollable`, `more`), with
 `children` under it. With a system dialog over the app, the top blocks are windows
 (`"window": "dialog"` / `"app"`). In `more`, -1 means more out of view with the count unknown.
+A field's element has `inputType` (`email`, `phone`, `number`, `url`, `date`, `time`, `password`,
+`search`, `name`, `text`) when the platform says it.
 
 `tb hierarchy` prints the same outline without a session (fresh refs, no `*`);
 `tb hierarchy --json` dumps every raw node instead.
@@ -280,7 +284,7 @@ screens are found, reached and asserted by name, without exploring again.
 
 | Command | What it does |
 |---|---|
-| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (the back key on Android, a screen's own Back or Close, else a relaunch and its path). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues, and tries failed taps and screens it could not get back to again. `--fresh` starts over, keeping the names and aliases given to screens it finds again. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something can be tapped. It needs `--app`, or a session opened with one. A name or alias added while it runs is kept. |
+| `tb map [-d alice] [--app ID] [--time 10m]` | Crawl: launch, tap every action on every screen, scroll to find the rest, and come back (see **Getting back** below; a relaunch only when nothing else works). Breadth first, so a short run covers the top of the app. Stop it or let the budget end it (`--time`, `--max-depth` default 6, `--max-screens`, `--max-actions`); the next run continues, and tries failed taps and screens it could not get back to again. `--fresh` starts over, keeping the names and aliases given to screens it finds again. After each launch, a screen with nothing to tap (a splash or loading screen) is read again for up to 5 s until something can be tapped. It needs `--app`, or a session opened with one. A name or alias added while it runs is kept. `--start-flow F.yaml` runs a flow after every launch and relaunch (sign in); `--clear-state` clears app data on every launch and relaunch. Both belong to the map's start: on a saved map they are ignored, with a note, unless `--fresh` is given. The run ends with a summary: screens, overlays with dialogs, bottom sheets, menus and pop-ups counted apart, states, edges, actions, seconds, returns by relaunch, and each action the deny list kept it from tapping, by screen (text output only; `--json` gives the counts). |
 | `tb map show [SCREEN] [--edges] [--html [FILE]] [--json]` | The screens, one line each (`--edges`: with where each action leads); one screen with its names, anchor, path, actions (rows of a list folded into one line), the screens that lead to it, and its listing; or, with `--html`, the whole map as a page, next to the map file or in a FILE ending in `.html`. |
 | `tb map find <words>` | Screens by any of their names, or by an element they hold ("add to cart"), best first. |
 | `tb map name <NAME> --screen SCREEN` | Give a screen a name of your own. It becomes the display name and is kept across crawls. |
@@ -311,11 +315,27 @@ An alias that looks like an id (`s12`) is refused. `--fresh` carries names and a
 by id where there is one. The flows `path` and `leads` write assert it after each step, so a
 flow that lands on the wrong screen fails there.
 
+**Getting back.** After each tap the crawl returns to the screen it was mapping without
+relaunching the app when it can: a dialog, sheet, menu or pop-up is closed (its Close or
+Cancel, a swipe down on a sheet's grabber, Back, a tap outside it); a screen is left by its
+own Back, Close or Exit, the back key on Android, or a swipe from the left edge on iOS; a tab
+of a bottom bar is left by tapping a tab from which the wanted screen can be reached; and from any screen it knows, it
+follows mapped taps (up to 4) to the one it wants, scrolling to the top first when a step
+must scroll to its button. A step that lands on another known screen goes on from there. When it does
+relaunch, the line says why (`relaunching the app to get back to it from ...`, and which way
+back failed). A tap that only changes its own row (a checkbox, a play or pause button) stays
+on the same screen.
+
+**Feeds and the keyboard.** Rows of a list, and cards whose ids share a stem (`card_<uuid>`),
+are sampled, not all opened. The crawl scrolls down at most 6 times per screen, and only while new rows appear, and up
+only while there is more above, so an endless feed does not hold it. Before it reads a screen it
+hides the keyboard once, and the keyboard's keys and suggestions are never tapped.
+
 **What the crawl does not tap.** A label that starts with delete, remove, pay, buy, send,
 sign out, reset and the like, or a label of four words or fewer with such a word anywhere
 ("Yes, delete"), even while it is disabled; an icon with no words is judged by its id, read as
 words (`btn_delete`); `--deny RE` replaces the list, `--allow RE` lets them through; the map keeps both, so later runs for the app use them unless given again, and say so; `default` goes back to the built-in list (`--deny default`) or none (`--allow default`). Also
-disabled controls, and elements only a screen point can reach. Rows of a list are tapped
+disabled controls, and elements only a screen point can reach. Each blocked action is listed in the summary at the end of the run with its screen (`not tapped, on the deny list`; text output only). A `--deny` pattern of your own also drops the "short label with the word anywhere" rule. Rows of a list are tapped
 until three in a row lead to the same screen; the rest are marked `sampled`. A link that
 leaves the app is recorded and not followed. Map a debug build or a test account: the crawl
 taps nearly everything else.
