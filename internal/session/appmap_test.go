@@ -290,3 +290,15 @@ func TestTheFirstCrawlsDenyListIsKeptForTheApp(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCrawlReportListsWhatTheDenyListBlocked(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "deny": "^wi-fi"}, t.TempDir())
+	if !strings.Contains(resp.Text, "deny list") || !strings.Contains(resp.Text, `"Wi-Fi"`) {
+		t.Errorf("the report does not list the denied Wi-Fi:\n%s", resp.Text)
+	}
+}

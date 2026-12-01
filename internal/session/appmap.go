@@ -337,7 +337,11 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if why := c.Stopped(); why != "" {
 		text += "stopped early: " + why + " (run tb map again to continue)\n"
 	}
-	text += fmt.Sprintf("%d actions in %.0f s, %d returns by relaunch\nsaved %s\n", m.Stats.Actions, m.Stats.Seconds, m.Stats.Restores, path)
+	text += fmt.Sprintf("%d actions in %.0f s, %d returns by relaunch\n", m.Stats.Actions, m.Stats.Seconds, m.Stats.Restores)
+	if lines := m.Denied(); len(lines) > 0 {
+		text += "not tapped, on the deny list (--allow RE to tap them):\n  " + strings.Join(lines, "\n  ") + "\n"
+	}
+	text += "saved " + path + "\n"
 	resp := daemon.Response{OK: true, Text: text}
 	if a.JSON {
 		resp.JSON, _ = json.Marshal(struct {

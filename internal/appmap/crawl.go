@@ -308,6 +308,7 @@ func (c *Crawler) record(l *look.Listing, v *View, kind string, parent *Screen, 
 	}
 	m.Screens = append(m.Screens, s)
 	m.df = nil
+	c.sayDenied(s, s.Actions)
 	if c.Opt.Shot != nil {
 		c.Opt.Shot(s)
 	}
@@ -891,6 +892,22 @@ func (c *Crawler) sampled(s *Screen, a *Action) (string, bool) {
 	return to, n >= c.Opt.Sample
 }
 
+func denied(acts []*Action) string {
+	var labels []string
+	for _, a := range acts {
+		if a.Status == StatusDenied {
+			labels = append(labels, strconv.Quote(a.Label))
+		}
+	}
+	return strings.Join(labels, ", ")
+}
+
+func (c *Crawler) sayDenied(s *Screen, acts []*Action) {
+	if list := denied(acts); list != "" {
+		c.say("%s: not tapped, on the deny list: %s", c.name(s), list)
+	}
+}
+
 func (c *Crawler) checkpoint() {
 	c.sinceCkp++
 	if c.sinceCkp >= 15 && c.Opt.Checkpoint != nil {
@@ -899,7 +916,9 @@ func (c *Crawler) checkpoint() {
 	}
 }
 
-func (c *Crawler) name(s *Screen) string {
+func (c *Crawler) name(s *Screen) string { return screenName(s) }
+
+func screenName(s *Screen) string {
 	if s == nil {
 		return "?"
 	}
@@ -1216,6 +1235,7 @@ func (c *Crawler) scan(ctx context.Context, s *Screen) {
 	}
 	sort.Strings(s.Extra)
 	c.Map.df = nil
+	c.sayDenied(s, s.Actions[len(s.Actions)-added:])
 	c.at = nil
 	if l, v, err := c.read(ctx); err == nil {
 		if u, _ := c.landed(l, v); u == s {

@@ -412,3 +412,18 @@ func TestLeavingAnUnknownScreenStopsWhenTheAppIsLeft(t *testing.T) {
 		left = left || step == "back"
 	}
 }
+
+func TestDeniedActionsAreNamedWithTheirScreen(t *testing.T) {
+	var said []string
+	m, _ := crawl(t, shop(), Options{Back: true, Progress: func(s string) { said = append(said, s) }})
+	found := false
+	for _, s := range said {
+		found = found || (strings.Contains(s, `"Settings"`) && strings.Contains(s, `"Delete account"`) && strings.Contains(s, "deny list"))
+	}
+	if !found {
+		t.Errorf("no progress line names Settings and its denied Delete account:\n%s", strings.Join(said, "\n"))
+	}
+	if got := strings.Join(m.Denied(), "\n"); !strings.Contains(got, `"Settings"`) || !strings.Contains(got, `"Delete account"`) {
+		t.Errorf("Denied() = %q, want Settings and Delete account", got)
+	}
+}

@@ -317,3 +317,13 @@ func (m *Map) TakeGivenNames(disk *Map) {
 	}
 	m.Rename()
 }
+
+func (m *Map) Denied() []string {
+	var lines []string
+	for _, s := range m.Screens {
+		if list := denied(s.Actions); list != "" {
+			lines = append(lines, screenName(s)+": "+list)
+		}
+	}
+	return lines
+}
