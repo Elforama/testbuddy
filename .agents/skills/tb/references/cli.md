@@ -311,7 +311,7 @@ flow that lands on the wrong screen fails there.
 **What the crawl does not tap.** A label that starts with delete, remove, pay, buy, send,
 sign out, reset and the like, or a label of four words or fewer with such a word anywhere
 ("Yes, delete"), even while it is disabled; an icon with no words is judged by its id, read as
-words (`btn_delete`); `--deny RE` replaces the list, `--allow RE` lets them through. Also
+words (`btn_delete`); `--deny RE` replaces the list, `--allow RE` lets them through; the map keeps both, so later runs for the app use them unless given again. Also
 disabled controls, and elements only a screen point can reach. Rows of a list are tapped
 until three in a row lead to the same screen; the rest are marked `sampled`. A link that
 leaves the app is recorded and not followed. Map a debug build or a test account: the crawl

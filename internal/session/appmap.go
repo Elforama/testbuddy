@@ -189,11 +189,20 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if m != nil && (m.App != app || m.Platform != platform) {
 		return fail(2, "%s maps %s on %s, not %s on %s: pass --map or --fresh", path, m.App, m.Platform, app, platform)
 	}
-	deny, err := compileOption("deny", a.Deny)
+	denyPat, allowPat := a.Deny, a.Allow
+	for _, saved := range []*appmap.Map{m, before} {
+		if saved != nil && denyPat == "" {
+			denyPat = saved.Deny
+		}
+		if saved != nil && allowPat == "" {
+			allowPat = saved.Allow
+		}
+	}
+	deny, err := compileOption("deny", denyPat)
 	if err != nil {
 		return fail(2, "%v", err)
 	}
-	allow, err := compileOption("allow", a.Allow)
+	allow, err := compileOption("allow", allowPat)
 	if err != nil {
 		return fail(2, "%v", err)
 	}
@@ -278,6 +287,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		}
 		m = appmap.New(app, platform, start)
 	}
+	m.Deny, m.Allow = denyPat, allowPat
 	if a.Shots != "" {
 		dir := a.Shots
 		if !filepath.IsAbs(dir) {

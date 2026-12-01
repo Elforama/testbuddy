@@ -267,3 +267,26 @@ func TestAnAliasAddedWhileACrawlRunsIsKept(t *testing.T) {
 		t.Fatalf("the crawl's save dropped an alias added meanwhile: %+v", m.Screens[0].Names)
 	}
 }
+
+func TestTheFirstCrawlsDenyListIsKeptForTheApp(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "deny": "^wi-fi"}, dir)
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "fresh": true}, dir)
+	m, err := appmap.Load(appmap.DefaultPath(dir, "com.app", "android"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Deny != "^wi-fi" {
+		t.Errorf("the map keeps deny %q, want the first crawl's ^wi-fi", m.Deny)
+	}
+	for _, a := range m.Screens[0].Actions {
+		if a.Label == "Wi-Fi" && a.Status != appmap.StatusDenied {
+			t.Errorf("the second crawl tapped Wi-Fi (%s): it should use the app's saved deny list", a.Status)
+		}
+	}
+}
