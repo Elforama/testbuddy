@@ -1262,14 +1262,19 @@ func (c *Crawler) explore(ctx context.Context, s *Screen) {
 }
 
 func (c *Crawler) notOnScreen(ctx context.Context, a *Action) bool {
-	l, err := c.Dev.Read(ctx)
-	if err != nil || c.Map.isExternal(l) {
-		return false
-	}
-	_, acts := c.parts(l, Extract(l))
-	for _, b := range acts {
-		if b.Selector == a.Selector {
+	for try := 0; try < 3; try++ {
+		if try > 0 {
+			c.Opt.Sleep(ctx, time.Second)
+		}
+		l, err := c.Dev.Read(ctx)
+		if err != nil || c.Map.isExternal(l) {
 			return false
+		}
+		_, acts := c.parts(l, Extract(l))
+		for _, b := range acts {
+			if b.Selector == a.Selector {
+				return false
+			}
 		}
 	}
 	return true

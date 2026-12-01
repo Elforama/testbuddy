@@ -266,3 +266,45 @@ func TestAStepThatLandsElsewhereGoesOnFromThere(t *testing.T) {
 		}
 	}
 }
+
+func TestARowThatLoadsLateIsNotGone(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Lists"), button("local", "TB Groceries"), label("todo", "Your lists"))
+	m := New(fakePkg, "android", []string{"launchApp"})
+	reads := 0
+	c := NewCrawler(m, f, Options{Sleep: func(context.Context, time.Duration) {
+		reads++
+		if reads == 2 {
+			f.screens["home"] = append(f.screens["home"], plainButton("Shared list"))
+		}
+	}})
+	f.Run(context.Background(), []string{"launchApp"})
+	l, v, _ := c.read(context.Background())
+	s := c.record(l, v, KindScreen, nil, nil, 0, "")
+	reads = 0
+	late := &Action{Label: "Shared list", Selector: `"Shared list"`, Status: StatusPending, Kind: "Button"}
+	s.Actions = []*Action{late}
+	c.at, c.top = s, true
+	c.explore(context.Background(), s)
+	if late.Status == StatusGone {
+		t.Errorf("a row that showed up a moment later is gone")
+	}
+}
+
+func TestAnAndroidSearchFieldsPlaceholderNamesTheScreen(t *testing.T) {
+	w := &ui.Window{ID: 1, Type: "app", Package: fakePkg, Active: true, Focused: true, Bounds: ui.Rect{R: 1280, B: 2856}}
+	w.Nodes = []*ui.Node{
+		{Depth: 0, Class: "android.widget.FrameLayout", Bounds: ui.Rect{R: 1280, B: 2856}, Enabled: true},
+		{Depth: 1, Class: "android.widget.ImageButton", Desc: "Back", Clickable: true, Bounds: ui.Rect{L: 20, T: 180, R: 160, B: 320}, Enabled: true},
+		{Depth: 1, Class: "android.widget.EditText", Editable: true, Focused: true, Clickable: true, Bounds: ui.Rect{L: 180, T: 180, R: 1000, B: 320}, Enabled: true},
+		{Depth: 2, Class: "android.widget.TextView", Text: "Search items", Bounds: ui.Rect{L: 200, T: 210, R: 600, B: 290}, Enabled: true},
+		{Depth: 1, Class: "android.widget.ImageButton", Desc: "Clear search", Clickable: true, Bounds: ui.Rect{L: 1100, T: 180, R: 1240, B: 320}, Enabled: true},
+		{Depth: 1, Class: "android.widget.TextView", Text: "TO DO", Bounds: ui.Rect{L: 40, T: 500, R: 300, B: 580}, Enabled: true},
+		{Depth: 1, Class: "android.widget.TextView", Text: "Milk", Clickable: true, Bounds: ui.Rect{L: 40, T: 620, R: 1240, B: 760}, Enabled: true},
+	}
+	s := &ui.Screen{Platform: "android", Width: 1280, Height: 2856, Windows: []*ui.Window{w}}
+	s.Link()
+	if got := Extract(look.Build(s, look.NewRefs())).Title; got != "Search items" {
+		t.Errorf("titled %q, want Search items", got)
+	}
+}

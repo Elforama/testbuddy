@@ -121,7 +121,7 @@ func besideBack(l *look.Listing, use func(*look.Element) bool) string {
 		for _, e := range l.Elements {
 			cy := (e.Bounds[1] + e.Bounds[3]) / 2
 			if isField(e.Kind) && e != b && cy >= b.Bounds[1] && cy <= b.Bounds[3] && e.Bounds[0] >= b.Bounds[2] {
-				if hint := e.Hint; titleWorthy(hint) && (best == nil || e.Bounds[0] < best.Bounds[0]) {
+				if hint := fieldHint(l, e); titleWorthy(hint) && (best == nil || e.Bounds[0] < best.Bounds[0]) {
 					return hint
 				}
 				continue
@@ -141,6 +141,18 @@ func besideBack(l *look.Listing, use func(*look.Element) bool) string {
 		}
 		if best != nil {
 			return best.Label
+		}
+	}
+	return ""
+}
+
+func fieldHint(l *look.Listing, f *look.Element) string {
+	if f.Hint != "" || f.Node == nil {
+		return f.Hint
+	}
+	for _, e := range l.Elements {
+		if e.Node != nil && e.Node.Parent == f.Node && e.Label != "" {
+			return e.Label
 		}
 	}
 	return ""
