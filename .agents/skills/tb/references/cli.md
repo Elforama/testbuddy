@@ -186,7 +186,8 @@ row:
 ```
 
 `@N` ref, kind, label (text or accessibility label), `#id`, then state: `hint=`, `value=` (an
-iOS element's accessibility value, such as a stepper's count, when it has a label), `focused`,
+iOS element's accessibility value, such as a stepper's count, when it has a label), `type=`
+(a field's input type, such as `type=email`, where Android or the web says it), `focused`,
 `checked`/`unchecked`, `selected`, `disabled`, `scrollable`. Refs are valid until the screen
 changes; use them in `tb do` (`tapOn: @12`), never in saved flows.
 
@@ -318,8 +319,10 @@ leaves the app is recorded and not followed. Map a debug build or a test account
 taps nearly everything else.
 
 **Forms and sign-in.** Fields are not typed into unless `--inputs` is given: a YAML map of
-field pattern (matched against the id, hint or label) to value, or `auto` for placeholder
-values. With it, actions that did nothing or were disabled are tried again after filling the
+field pattern (matched against the id, hint or label) to value, or `auto` for a sample of
+the field's type with a random part (`tester+k3f9@example.com`, a phone number, a date, a
+password): the type comes from the field where the platform tells it (Android, web, iOS
+secure fields), else from its id, hint or label. With it, actions that did nothing or were disabled are tried again after filling the
 screen's fields. Values are stored in the map file, so write a password or code as
 `${NAME}` (`password: ${TEST_PW}`): tb reads it from the environment when it types, the map
 keeps only `${NAME}`, and `tb map go`, `path --run` and `leads --run` read it again. `--start-flow

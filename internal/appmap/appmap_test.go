@@ -119,8 +119,8 @@ func TestInputsLetTheCrawlPassAForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := edges[len(edges)-1]
-	want := []string{`tapOn: {id: "email"}`, `inputText: "tester@example.com"`, `tapOn: {id: "continue"}`}
-	if last.Kind != "input" || strings.Join(last.Steps, "|") != strings.Join(want, "|") {
+	want := regexp.MustCompile(`^tapOn: \{id: "email"\}\|inputText: "tester\+[a-z0-9]{4}@example\.com"\|tapOn: \{id: "continue"\}$`)
+	if last.Kind != "input" || !want.MatchString(strings.Join(last.Steps, "|")) {
 		t.Fatalf("edge into Hello: %s %q", last.Kind, last.Steps)
 	}
 }
@@ -1117,13 +1117,13 @@ func TestNamesMatchWithOrWithoutTheirSpaces(t *testing.T) {
 func TestAutoInputsMatchWholeWordsOfAField(t *testing.T) {
 	in := AutoInputs()
 	cases := map[string]string{
-		"shipping_address": "test", "message": "test", "hotel_name": "Test User", "last_update": "test",
-		"pin": "Test-1234", "userEmail": "tester@example.com", "phone_tel": "5550100", "birth_date": "2026-01-15",
-		"edtemail": "tester@example.com", "txtpassword": "Test-1234", "phonenumber": "5550100", "zipcode": "94103",
-		"postcode": "94103", "pin_code": "94103", "otpcode": "42", "passcode": "Test-1234",
+		"shipping_address": "text", "message": "text", "hotel_name": "name", "last_update": "text",
+		"pin": "password", "userEmail": "email", "phone_tel": "phone", "birth_date": "date",
+		"edtemail": "email", "txtpassword": "password", "phonenumber": "phone", "zipcode": "zip",
+		"postcode": "zip", "pin_code": "zip", "otpcode": "number", "passcode": "password",
 	}
 	for id, want := range cases {
-		if got, _ := in.For(&Action{ID: id}); got != want {
+		if got := in.Kind(&Action{ID: id}); got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)
 		}
 	}

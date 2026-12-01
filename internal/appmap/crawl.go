@@ -256,7 +256,7 @@ func (c *Crawler) parts(l *look.Listing, v *View) ([]Element, []*Action) {
 			label = "#" + el.ID
 		}
 		a := &Action{Label: label, Kind: e.Kind, Selector: el.Selector, Feature: el.Feature, Status: StatusPending,
-			Field: field, Hint: e.Hint, ID: el.ID, Group: v.Group[e.Ref], Shape: v.Shape[e.Ref]}
+			Field: field, InputType: e.InputType, Hint: e.Hint, ID: el.ID, Group: v.Group[e.Ref], Shape: v.Shape[e.Ref]}
 		disabled := false
 		for _, st := range e.States {
 			switch st {
@@ -1259,19 +1259,25 @@ func (c *Crawler) fill(ctx context.Context, s *Screen) {
 	if c.Opt.Inputs == nil {
 		return
 	}
-	var typing []string
 	var fields []*Action
 	for _, a := range s.Actions {
 		if !a.Field || a.Status != StatusInput {
 			continue
 		}
-		if value, ok := c.Opt.Inputs.For(a); ok {
-			typing = append(typing, append(append([]string(nil), a.Reach...), "tapOn: "+a.Selector, "inputText: "+strconv.Quote(value))...)
+		if _, ok := c.Opt.Inputs.For(a); ok {
 			fields = append(fields, a)
 		}
 	}
-	if len(typing) == 0 {
+	if len(fields) == 0 {
 		return
+	}
+	typing := func() []string {
+		var steps []string
+		for _, a := range fields {
+			value, _ := c.Opt.Inputs.For(a)
+			steps = append(steps, append(append([]string(nil), a.Reach...), "tapOn: "+a.Selector, "inputText: "+strconv.Quote(value))...)
+		}
+		return steps
 	}
 	tried := 0
 	for _, a := range s.Actions {
@@ -1289,7 +1295,7 @@ func (c *Crawler) fill(ctx context.Context, s *Screen) {
 			return
 		}
 		tried++
-		t, err := c.try(ctx, s, a, typing, "input")
+		t, err := c.try(ctx, s, a, typing(), "input")
 		if err != nil {
 			if ctx.Err() != nil {
 				return

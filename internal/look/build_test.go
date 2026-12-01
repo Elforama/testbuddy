@@ -529,3 +529,18 @@ func TestTheKeyboardsSuggestionsAndKeysAreNotListed(t *testing.T) {
 		t.Errorf("want the field and Create list, got:\n%s", l.Text())
 	}
 }
+
+func TestAFieldShowsItsInputType(t *testing.T) {
+	email := nd(1, "android.widget.EditText", row(0), id("com.example.app:id/contact"), hint("Contact"), click)
+	email.Editable, email.InputType = true, "email"
+	pw := nd(1, "android.widget.EditText", row(1), id("com.example.app:id/secret"), hint("Secret"), click, password)
+	pw.Editable = true
+	l := Build(android(email, pw), NewRefs())
+	checkLines(t, lines(l), []string{
+		`@1 Field #contact hint="Contact" type=email`,
+		`@2 SecureField #secret hint="Secret"`,
+	})
+	if l.Elements[0].InputType != "email" || l.Elements[1].InputType != "password" {
+		t.Errorf("input types %q %q", l.Elements[0].InputType, l.Elements[1].InputType)
+	}
+}

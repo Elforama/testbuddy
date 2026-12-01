@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/elforama/testbuddy/internal/occlusion"
 	"github.com/elforama/testbuddy/internal/ui"
@@ -387,6 +388,22 @@ func (d *Driver) pageOverFrames(ctx context.Context, s *ui.Screen, nodes []*ui.N
 	}
 }
 
+var webInputTypes = map[string]string{
+	"email": "email", "tel": "phone", "number": "number", "url": "url", "date": "date", "datetime-local": "date",
+	"month": "date", "week": "date", "time": "time", "password": "password", "search": "search",
+}
+
+func webInputType(class string) string {
+	typ, ok := strings.CutPrefix(class, "input:")
+	if !ok {
+		return "text"
+	}
+	if t, known := webInputTypes[typ]; known {
+		return t
+	}
+	return "text"
+}
+
 func (r rawNode) node() *ui.Node {
 	hint := r.H
 	if r.V != "" {
@@ -397,6 +414,9 @@ func (r rawNode) node() *ui.Node {
 		Clickable: r.F&1 != 0, Enabled: r.F&2 != 0, Focused: r.F&4 != 0, Scrollable: r.F&8 != 0,
 		Checked: r.F&16 != 0, Selected: r.F&32 != 0, Checkable: r.F&64 != 0, Password: r.F&128 != 0,
 		Editable: r.F&256 != 0, ShowingHint: r.F&2048 != 0, Visible: true, Modal: r.MO != 0, UnderModal: r.UM != 0}
+	if n.Editable {
+		n.InputType = webInputType(r.C)
+	}
 	if r.R != "" && n.Class != "" {
 		n.Class += "[" + r.R + "]"
 	}

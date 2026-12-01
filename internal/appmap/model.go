@@ -129,20 +129,21 @@ type Element struct {
 }
 
 type Action struct {
-	Label    string   `json:"label"`
-	Kind     string   `json:"kind"`
-	Selector string   `json:"selector"`
-	Feature  string   `json:"feature,omitempty"`
-	Reach    []string `json:"reach,omitempty"`
-	Status   string   `json:"status"`
-	To       string   `json:"to,omitempty"`
-	Note     string   `json:"note,omitempty"`
-	Group    string   `json:"group,omitempty"`
-	Shape    string   `json:"shape,omitempty"`
-	Field    bool     `json:"field,omitempty"`
-	Selected bool     `json:"selected,omitempty"`
-	Hint     string   `json:"hint,omitempty"`
-	ID       string   `json:"id,omitempty"`
+	Label     string   `json:"label"`
+	Kind      string   `json:"kind"`
+	Selector  string   `json:"selector"`
+	Feature   string   `json:"feature,omitempty"`
+	Reach     []string `json:"reach,omitempty"`
+	Status    string   `json:"status"`
+	To        string   `json:"to,omitempty"`
+	Note      string   `json:"note,omitempty"`
+	Group     string   `json:"group,omitempty"`
+	Shape     string   `json:"shape,omitempty"`
+	Field     bool     `json:"field,omitempty"`
+	InputType string   `json:"inputType,omitempty"`
+	Selected  bool     `json:"selected,omitempty"`
+	Hint      string   `json:"hint,omitempty"`
+	ID        string   `json:"id,omitempty"`
 }
 
 type Edge struct {

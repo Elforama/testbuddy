@@ -324,3 +324,19 @@ func TestScreenLinksCovers(t *testing.T) {
 		t.Errorf("card's quarter: %+v (by %+v), want a stand-in img at [100,200][180,230] in the banner", h, h.By)
 	}
 }
+
+func TestAnInputCarriesItsType(t *testing.T) {
+	cases := map[string]string{
+		"input:email": "email", "input:tel": "phone", "input:number": "number", "input:url": "url",
+		"input:date": "date", "input:datetime-local": "date", "input:time": "time", "input:password": "password",
+		"input:search": "search", "input:text": "text", "textarea": "text",
+	}
+	for class, want := range cases {
+		if got := (rawNode{C: class, F: 256}).node().InputType; got != want {
+			t.Errorf("%s: %q, want %q", class, got, want)
+		}
+	}
+	if got := (rawNode{C: "button", F: 1}).node().InputType; got != "" {
+		t.Errorf("a button has input type %q", got)
+	}
+}

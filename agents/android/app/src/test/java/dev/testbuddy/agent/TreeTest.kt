@@ -31,6 +31,16 @@ class TreeTest {
         assertEquals(1, nodes.activeRootReads)
     }
 
+    @Test
+    fun anEditableFieldCarriesItsInputType() {
+        val email = FakeNode("android.widget.EditText", "me", Box(0, 0, 100, 40)).apply { editable = true; inputType = 0x21 }
+        val label = FakeNode("android.widget.TextView", "Email", Box(0, 50, 100, 90)).apply { inputType = 0x21 }
+        nodes.windowList = listOf(app(FakeNode("android.widget.LinearLayout", null, Box(0, 0, 100, 100), children = listOf(email, label))))
+        val got = read().getJSONObject(0).getJSONArray("nodes")
+        assertEquals(0x21, got.getJSONObject(1).getInt("it"))
+        assertFalse(got.getJSONObject(2).has("it"))
+    }
+
     private fun read(all: Boolean = false, fresh: Boolean = false): JSONArray {
         val j = Json().obj()
         tree.write(j, all, fresh)

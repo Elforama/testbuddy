@@ -25,6 +25,7 @@ type Element struct {
 	Offscreen bool     `json:"offscreen,omitempty"`
 	Scroll    string   `json:"scroll,omitempty"`
 	Tappable  bool     `json:"tappable,omitempty"`
+	InputType string   `json:"inputType,omitempty"`
 	Bounds    [4]int   `json:"bounds"`
 	Node      *ui.Node `json:"-"`
 	key       string
@@ -658,6 +659,12 @@ func element(n *ui.Node, s *ui.Screen, idCount map[string]int) *Element {
 	if field && n.Hint != "" {
 		e.Hint = clip(n.Hint, 40)
 	}
+	switch {
+	case k == "SecureField":
+		e.InputType = "password"
+	case field:
+		e.InputType = n.InputType
+	}
 	e.Value = clip(value, 40)
 	if n.Checked {
 		e.States = append(e.States, "checked")
@@ -700,6 +707,9 @@ func (e *Element) line(withRef bool) string {
 	}
 	if e.Value != "" {
 		fmt.Fprintf(&b, " value=%q", e.Value)
+	}
+	if e.InputType != "" && e.InputType != "text" && e.InputType != "password" {
+		b.WriteString(" type=" + e.InputType)
 	}
 	for _, s := range e.States {
 		b.WriteString(" " + s)

@@ -25,7 +25,9 @@ retries what failed):
       --start-flow F.yaml   run this flow after launch (sign in) before mapping
       --clear-state         launch with cleared app data each time it returns to the start
       --inputs FILE|auto    fill fields so forms can be passed: a YAML map of field pattern
-                            (id, hint or label) to value, or "auto" for placeholder values.
+                            (id, hint or label) to value, or "auto" for a sample of the
+                            field's type (email, phone, number, url, date, password, text),
+                            with a random part so no two are the same.
                             Write a secret as ${NAME}: it is read from the environment and
                             the map keeps only ${NAME}
       --deny RE, --allow RE actions never tapped / tapped anyway, by label (by id for an icon

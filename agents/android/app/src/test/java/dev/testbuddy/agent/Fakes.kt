@@ -141,6 +141,7 @@ class FakeNode(
     override var selected = false
     override var checkable = false
     override var password = false
+    override var inputType = 0
     override var editable = false
     override var longClickable = false
     override var focusable = false
