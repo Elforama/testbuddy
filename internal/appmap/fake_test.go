@@ -48,6 +48,8 @@ type fakeApp struct {
 	floating  map[string]bool
 	sheet     map[string]bool
 	edgeSwipe map[string]bool
+	keyboard  map[string]bool
+	typing    bool
 	blank     int
 	slowStart int
 	splash    int
@@ -64,7 +66,7 @@ type fakeApp struct {
 
 func newFakeApp() *fakeApp {
 	return &fakeApp{screens: map[string][]widget{}, leads: map[string]string{}, gated: map[string]string{},
-		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}, edgeSwipe: map[string]bool{}}
+		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}, edgeSwipe: map[string]bool{}, keyboard: map[string]bool{}}
 }
 
 func (f *fakeApp) screen(name string, widgets ...widget) { f.screens[name] = widgets }
@@ -152,6 +154,10 @@ func (f *fakeApp) Read(ctx context.Context) (*look.Listing, error) {
 		at = "<splash>"
 	}
 	wins := []*ui.Window{f.window(1, at, page)}
+	if f.typing {
+		wins = append([]*ui.Window{{ID: 3, Type: "keyboard", Package: fakePkg, Bounds: ui.Rect{T: 1400, R: 1080, B: 2400},
+			Nodes: []*ui.Node{{Depth: 0, Class: "Keyboard", Bounds: ui.Rect{T: 1400, R: 1080, B: 2400}, Enabled: true}}}}, wins...)
+	}
 	if under := f.over[at]; under != "" {
 		wins = append(wins, f.window(2, under, 0))
 	}
@@ -193,6 +199,7 @@ func (f *fakeApp) open(name string) {
 	if name != f.at {
 		f.before, f.stale = f.at, f.lag
 	}
+	f.typing = f.keyboard[name]
 	f.at, f.page, f.typed, f.focus = name, 0, map[string]string{}, ""
 }
 
@@ -221,6 +228,8 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 			prev := f.stack[len(f.stack)-1]
 			f.stack = f.stack[:len(f.stack)-1]
 			f.open(prev)
+		case "hideKeyboard":
+			f.typing = false
 		case "scroll":
 			if f.page < f.pages() {
 				f.page++

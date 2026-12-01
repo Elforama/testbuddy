@@ -141,6 +141,13 @@ func (c *Crawler) read(ctx context.Context) (*look.Listing, *View, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if l.Keyboard && !c.Map.isExternal(l) {
+		if c.Dev.Run(ctx, []string{"hideKeyboard"}) == nil {
+			if next, err := c.Dev.Read(ctx); err == nil {
+				l = next
+			}
+		}
+	}
 	for i := 0; i < 20 && len(l.Elements) == 0 && ctx.Err() == nil; i++ {
 		c.Opt.Sleep(ctx, 500*time.Millisecond)
 		if next, err := c.Dev.Read(ctx); err == nil {

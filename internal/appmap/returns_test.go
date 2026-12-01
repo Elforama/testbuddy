@@ -427,3 +427,18 @@ func TestDeniedActionsAreNamedWithTheirScreen(t *testing.T) {
 		t.Errorf("Denied() = %q, want Settings and Delete account", got)
 	}
 }
+
+func TestAScreenThatOpensWithTheKeyboardIsReadWithoutIt(t *testing.T) {
+	f := newFakeApp()
+	f.screen("home", title("Lists"), button("open_new", "New list"))
+	f.screen("new", title("New list"), field("name", "List name"), button("cancel", "Cancel"), button("icons", "Icons"),
+		button("scan", "Scan"), button("plain", "Plain"), button("pretty", "Pretty"), button("pastel", "Pastel"), button("paper", "Paper"), button("picnic", "Picnic"))
+	f.keyboard["new"] = true
+	f.link("home", "open_new", "new")
+	f.link("new", "cancel", "<back>")
+	f.link("new", "picnic", "picnic")
+	f.screen("picnic", title("Picnic"), button("back", "Back"), label("x", "Basket"))
+	f.link("picnic", "back", "<back>")
+	m, _ := crawl(t, f, Options{})
+	screenNamed(t, m, "Picnic")
+}
