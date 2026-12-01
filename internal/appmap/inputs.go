@@ -2,8 +2,10 @@ package appmap
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -16,32 +18,106 @@ type InputRule struct {
 
 type Inputs struct {
 	Rules []InputRule
+	auto  bool
 }
 
-var autoInputs = []struct{ pattern, value string }{
-	{`e-?mail`, "tester@example.com"},
-	{`zip|postal|post.?code|pin.?code`, "94103"},
-	{`pass(word|code)?|\bpin\b`, "Test-1234"},
-	{`phone|mobile|\btel(ephone)?\b`, "5550100"},
-	{`\bage\b|number|amount|quantity|\bcount\b|code\b`, "42"},
-	{`url|website|\blink\b`, "https://example.com"},
-	{`\bdate\b|birth`, "2026-01-15"},
-	{`first.?name`, "Test"},
-	{`last.?name|surname`, "User"},
-	{`user.?name|login`, "tester"},
-	{`name`, "Test User"},
-	{`city`, "Springfield"},
-	{`country`, "Canada"},
-	{`search|query|\bfind\b`, "test"},
-	{`.`, "test"},
+var kindsByName = []struct{ pattern, kind string }{
+	{`e-?mail`, "email"},
+	{`zip|postal|post.?code|pin.?code`, "zip"},
+	{`pass(word|code)?|\bpin\b`, "password"},
+	{`phone|mobile|\btel(ephone)?\b`, "phone"},
+	{`\bage\b|number|amount|quantity|\bcount\b|code\b`, "number"},
+	{`url|website|\blink\b`, "url"},
+	{`\bdate\b|birth`, "date"},
+	{`first.?name`, "first name"},
+	{`last.?name|surname`, "last name"},
+	{`user.?name|login`, "username"},
+	{`name`, "name"},
+	{`city`, "city"},
+	{`country`, "country"},
+	{`search|query|\bfind\b`, "search"},
+}
+
+var nameKinds = func() []InputRule {
+	var rules []InputRule
+	for _, k := range kindsByName {
+		rules = append(rules, InputRule{regexp.MustCompile("(?i)" + k.pattern), k.kind})
+	}
+	return rules
+}()
+
+func token() string {
+	const letters = "abcdefghijkmnpqrstuvwxyz23456789"
+	b := make([]byte, 4)
+	for i := range b {
+		b[i] = letters[rand.IntN(len(letters))]
+	}
+	return string(b)
+}
+
+func Sample(kind string) string {
+	switch kind {
+	case "email":
+		return "tester+" + token() + "@example.com"
+	case "password":
+		return "Test-" + token() + "9!"
+	case "phone":
+		return fmt.Sprintf("20255501%02d", rand.IntN(100))
+	case "number":
+		return strconv.Itoa(1 + rand.IntN(99))
+	case "url":
+		return "https://example.com/" + token()
+	case "date":
+		return fmt.Sprintf("2026-01-%02d", 10+rand.IntN(19))
+	case "time":
+		return fmt.Sprintf("%02d:%02d", 8+rand.IntN(10), 5*rand.IntN(12))
+	case "zip":
+		return "94103"
+	case "first name":
+		return "Test"
+	case "last name":
+		return "User"
+	case "username":
+		return "tester" + token()
+	case "name":
+		return "Test " + strings.ToUpper(token()[:1]) + token()
+	case "city":
+		return "Springfield"
+	case "country":
+		return "Canada"
+	case "search":
+		return "test"
+	}
+	return "test " + token()
 }
 
 func AutoInputs() *Inputs {
-	in := &Inputs{}
-	for _, a := range autoInputs {
-		in.Rules = append(in.Rules, InputRule{regexp.MustCompile("(?i)" + a.pattern), a.value})
+	return &Inputs{auto: true}
+}
+
+func fieldTexts(a *Action) []string {
+	return []string{a.ID, a.Hint, strings.TrimPrefix(a.Label, "#")}
+}
+
+func match(rules []InputRule, a *Action) (string, bool) {
+	for _, r := range rules {
+		for _, text := range fieldTexts(a) {
+			if text != "" && (r.Match.MatchString(text) || r.Match.MatchString(idWordEdge.ReplaceAllString(text, "$1 $2"))) {
+				return r.Value, true
+			}
+		}
 	}
-	return in
+	return "", false
+}
+
+func (in *Inputs) Kind(a *Action) string {
+	if a.InputType != "" && a.InputType != "text" {
+		return a.InputType
+	}
+	if kind, ok := match(nameKinds, a); ok {
+		return kind
+	}
+	return "text"
 }
 
 func LoadInputs(path string) (*Inputs, error) {
@@ -75,12 +151,11 @@ func (in *Inputs) For(a *Action) (string, bool) {
 	if in == nil {
 		return "", false
 	}
-	for _, r := range in.Rules {
-		for _, text := range []string{a.ID, a.Hint, strings.TrimPrefix(a.Label, "#")} {
-			if text != "" && (r.Match.MatchString(text) || r.Match.MatchString(idWordEdge.ReplaceAllString(text, "$1 $2"))) {
-				return r.Value, true
-			}
-		}
+	if value, ok := match(in.Rules, a); ok {
+		return value, true
+	}
+	if in.auto {
+		return Sample(in.Kind(a)), true
 	}
 	return "", false
 }

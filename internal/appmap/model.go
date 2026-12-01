@@ -23,6 +23,7 @@ const (
 	StatusPending   = "pending"
 	StatusDone      = "done"
 	StatusFailed    = "failed"
+	StatusGone      = "gone"
 	StatusDenied    = "denied"
 	StatusInput     = "input"
 	StatusFilled    = "filled"
@@ -39,6 +40,8 @@ type Map struct {
 	Created  time.Time `json:"created"`
 	Updated  time.Time `json:"updated"`
 	Start    []string  `json:"start"`
+	Deny     string    `json:"deny,omitempty"`
+	Allow    string    `json:"allow,omitempty"`
 	Screens  []*Screen `json:"screens"`
 	Edges    []*Edge   `json:"edges"`
 	Stats    Stats     `json:"stats"`
@@ -57,6 +60,7 @@ type Stats struct {
 type Screen struct {
 	ID           string    `json:"id"`
 	Kind         string    `json:"kind"`
+	Form         string    `json:"form,omitempty"`
 	Parent       string    `json:"parent,omitempty"`
 	Names        Names     `json:"names"`
 	Route        string    `json:"route,omitempty"`
@@ -127,18 +131,21 @@ type Element struct {
 }
 
 type Action struct {
-	Label    string   `json:"label"`
-	Kind     string   `json:"kind"`
-	Selector string   `json:"selector"`
-	Feature  string   `json:"feature,omitempty"`
-	Reach    []string `json:"reach,omitempty"`
-	Status   string   `json:"status"`
-	To       string   `json:"to,omitempty"`
-	Note     string   `json:"note,omitempty"`
-	Group    string   `json:"group,omitempty"`
-	Field    bool     `json:"field,omitempty"`
-	Hint     string   `json:"hint,omitempty"`
-	ID       string   `json:"id,omitempty"`
+	Label     string   `json:"label"`
+	Kind      string   `json:"kind"`
+	Selector  string   `json:"selector"`
+	Feature   string   `json:"feature,omitempty"`
+	Reach     []string `json:"reach,omitempty"`
+	Status    string   `json:"status"`
+	To        string   `json:"to,omitempty"`
+	Note      string   `json:"note,omitempty"`
+	Group     string   `json:"group,omitempty"`
+	Shape     string   `json:"shape,omitempty"`
+	Field     bool     `json:"field,omitempty"`
+	InputType string   `json:"inputType,omitempty"`
+	Selected  bool     `json:"selected,omitempty"`
+	Hint      string   `json:"hint,omitempty"`
+	ID        string   `json:"id,omitempty"`
 }
 
 type Edge struct {
@@ -260,7 +267,7 @@ func sameSteps(a, b []string) bool {
 		return false
 	}
 	for i := range a {
-		if a[i] != b[i] {
+		if a[i] != b[i] && !(strings.HasPrefix(a[i], "inputText: ") && strings.HasPrefix(b[i], "inputText: ")) {
 			return false
 		}
 	}
@@ -312,4 +319,14 @@ func (m *Map) TakeGivenNames(disk *Map) {
 		}
 	}
 	m.Rename()
+}
+
+func (m *Map) Denied() []string {
+	var lines []string
+	for _, s := range m.Screens {
+		if list := denied(s.Actions); list != "" {
+			lines = append(lines, screenName(s)+": "+list)
+		}
+	}
+	return lines
 }

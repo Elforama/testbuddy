@@ -119,8 +119,8 @@ func TestInputsLetTheCrawlPassAForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := edges[len(edges)-1]
-	want := []string{`tapOn: {id: "email"}`, `inputText: "tester@example.com"`, `tapOn: {id: "continue"}`}
-	if last.Kind != "input" || strings.Join(last.Steps, "|") != strings.Join(want, "|") {
+	want := regexp.MustCompile(`^tapOn: \{id: "email"\}\|inputText: "tester\+[a-z0-9]{4}@example\.com"\|tapOn: \{id: "continue"\}$`)
+	if last.Kind != "input" || !want.MatchString(strings.Join(last.Steps, "|")) {
 		t.Fatalf("edge into Hello: %s %q", last.Kind, last.Steps)
 	}
 }
@@ -621,9 +621,12 @@ func TestAFirstScreenWithNothingToTapIsWaitedOut(t *testing.T) {
 	f := shop()
 	f.screen("<splash>", title("Loading..."))
 	f.splash = 12
+	f.screens["home"] = append(f.screens["home"], button("open_end", "Dead end"))
+	f.screen("end", title("The end"), label("z", "no way out"))
+	f.link("home", "open_end", "end")
 	m, _ := crawl(t, f, Options{})
 	screens, _, _, _ := m.count()
-	if screens != 8 || m.Root().Names.Display != "Shop" || m.Stats.Restores == 0 {
+	if screens != 9 || m.Root().Names.Display != "Shop" || m.Stats.Restores == 0 {
 		t.Fatalf("want the whole shop behind a splash that shows nothing to tap, also after %d relaunches, got %d screens:\n%s", m.Stats.Restores, screens, m.Summary(true))
 	}
 }
@@ -1039,8 +1042,15 @@ func TestAStateDoesNotTapAgainWhatItsScreenHasBelowTheFold(t *testing.T) {
 	f.link("help", "expand", "help_more")
 	f.link("help_more", "contact", "contact")
 	m, _ := crawl(t, f, Options{Back: true})
-	if n := f.tapped("help_more/contact"); n != 0 {
-		t.Fatalf("the state tapped its screen's Contact us again %d times:\n%s", n, m.Summary(true))
+	for _, s := range m.Screens {
+		if s.Kind != KindState {
+			continue
+		}
+		for _, a := range s.Actions {
+			if a.Label == "Contact us" && a.Status != StatusInherited {
+				t.Fatalf("the state explored its screen's Contact us again (%s):\n%s", a.Status, m.Summary(true))
+			}
+		}
 	}
 }
 
@@ -1107,13 +1117,13 @@ func TestNamesMatchWithOrWithoutTheirSpaces(t *testing.T) {
 func TestAutoInputsMatchWholeWordsOfAField(t *testing.T) {
 	in := AutoInputs()
 	cases := map[string]string{
-		"shipping_address": "test", "message": "test", "hotel_name": "Test User", "last_update": "test",
-		"pin": "Test-1234", "userEmail": "tester@example.com", "phone_tel": "5550100", "birth_date": "2026-01-15",
-		"edtemail": "tester@example.com", "txtpassword": "Test-1234", "phonenumber": "5550100", "zipcode": "94103",
-		"postcode": "94103", "pin_code": "94103", "otpcode": "42", "passcode": "Test-1234",
+		"shipping_address": "text", "message": "text", "hotel_name": "name", "last_update": "text",
+		"pin": "password", "userEmail": "email", "phone_tel": "phone", "birth_date": "date",
+		"edtemail": "email", "txtpassword": "password", "phonenumber": "phone", "zipcode": "zip",
+		"postcode": "zip", "pin_code": "zip", "otpcode": "number", "passcode": "password",
 	}
 	for id, want := range cases {
-		if got, _ := in.For(&Action{ID: id}); got != want {
+		if got := in.Kind(&Action{ID: id}); got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)
 		}
 	}

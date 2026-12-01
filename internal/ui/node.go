@@ -48,6 +48,7 @@ type Node struct {
 
 	Clickable, LongClickable, Enabled, Focused, Checked, Checkable, Selected bool
 	Scrollable, Password, Editable, Visible, ShowingHint                     bool
+	InputType                                                                string
 
 	MoreAfter, MoreBefore bool
 	Coll, Item            *Coll

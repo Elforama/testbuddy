@@ -25,6 +25,7 @@ type Element struct {
 	Offscreen bool     `json:"offscreen,omitempty"`
 	Scroll    string   `json:"scroll,omitempty"`
 	Tappable  bool     `json:"tappable,omitempty"`
+	InputType string   `json:"inputType,omitempty"`
 	Bounds    [4]int   `json:"bounds"`
 	Node      *ui.Node `json:"-"`
 	key       string
@@ -340,6 +341,7 @@ func Build(s *ui.Screen, refs *Refs) *Listing {
 		e.Ref = refs.get(e.key)
 	}
 	l.mark(s)
+	l.Elements = keyboardChromeless(s, l.Elements)
 	l.buildOutline(s, offscreen)
 	sort.SliceStable(l.Elements, func(i, j int) bool {
 		a, b := l.Elements[i].Node.Bounds, l.Elements[j].Node.Bounds
@@ -350,6 +352,42 @@ func Build(s *ui.Screen, refs *Refs) *Listing {
 	})
 	l.slots(idCount)
 	return l
+}
+
+func keyboardTop(s *ui.Screen) int {
+	top := 0
+	for _, w := range s.Windows {
+		for _, n := range w.Nodes {
+			if (w.Type == "keyboard" || n.ShortClass() == "Keyboard") && n.Bounds.B > n.Bounds.T && (top == 0 || n.Bounds.T < top) {
+				top = n.Bounds.T
+			}
+		}
+	}
+	return top
+}
+
+func inAssistantBar(n *ui.Node) bool {
+	for ; n != nil; n = n.Parent {
+		if n.ID == "SystemInputAssistantView" {
+			return true
+		}
+	}
+	return false
+}
+
+func keyboardChromeless(s *ui.Screen, els []*Element) []*Element {
+	top := keyboardTop(s)
+	if top == 0 {
+		return els
+	}
+	kept := els[:0]
+	for _, e := range els {
+		if inAssistantBar(e.Node) || (e.Covered == "" && e.Node.Bounds.T >= top) {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	return kept
 }
 
 func repeats(e, pe *Element, platform string) bool {
@@ -621,6 +659,12 @@ func element(n *ui.Node, s *ui.Screen, idCount map[string]int) *Element {
 	if field && n.Hint != "" {
 		e.Hint = clip(n.Hint, 40)
 	}
+	switch {
+	case k == "SecureField":
+		e.InputType = "password"
+	case field:
+		e.InputType = n.InputType
+	}
 	e.Value = clip(value, 40)
 	if n.Checked {
 		e.States = append(e.States, "checked")
@@ -663,6 +707,9 @@ func (e *Element) line(withRef bool) string {
 	}
 	if e.Value != "" {
 		fmt.Fprintf(&b, " value=%q", e.Value)
+	}
+	if e.InputType != "" && e.InputType != "text" && e.InputType != "password" {
+		b.WriteString(" type=" + e.InputType)
 	}
 	for _, s := range e.States {
 		b.WriteString(" " + s)

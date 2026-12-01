@@ -363,6 +363,7 @@ class Tree(
             if (n.canScrollBackward) f = f or Flag.MORE_BEFORE
         }
         if (f != 0) j.put("f", f)
+        if (n.editable && n.inputType != 0) j.put("it", n.inputType)
         n.collection?.let { j.key("ci").arr().num(it[0]).num(it[1]).endArr() }
         n.collectionItem?.let { j.key("ii").arr().num(it[0]).num(it[1]).endArr() }
         if (order >= 0) j.put("o", order)

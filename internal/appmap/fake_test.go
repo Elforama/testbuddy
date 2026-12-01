@@ -18,48 +18,59 @@ const fakePkg = "com.example.shop"
 type widget struct {
 	id, text, hint string
 	tap, field     bool
-	off            bool
+	off, selected  bool
 	page           int
+	sub            []string
 }
 
-func title(text string) widget         { return widget{text: text} }
-func label(id, text string) widget     { return widget{id: id, text: text} }
-func button(id, text string) widget    { return widget{id: id, text: text, tap: true} }
-func plainButton(text string) widget   { return widget{text: text, tap: true} }
-func field(id, hint string) widget     { return widget{id: id, hint: hint, field: true} }
-func onPage(page int, w widget) widget { w.page = page; return w }
+func title(text string) widget           { return widget{text: text} }
+func label(id, text string) widget       { return widget{id: id, text: text} }
+func button(id, text string) widget      { return widget{id: id, text: text, tap: true} }
+func plainButton(text string) widget     { return widget{text: text, tap: true} }
+func field(id, hint string) widget       { return widget{id: id, hint: hint, field: true} }
+func onPage(page int, w widget) widget   { w.page = page; return w }
+func current(w widget) widget            { w.selected = true; return w }
+func row(w widget, sub ...string) widget { w.sub = sub; return w }
 
 type fakeApp struct {
-	screens   map[string][]widget
-	leads     map[string]string
-	gated     map[string]string
-	slow      map[string]int
-	outside   map[string]bool
-	at        string
-	stack     []string
-	page      int
-	typed     map[string]string
-	focus     string
-	refs      *look.Refs
-	over      map[string]string
-	floating  map[string]bool
-	blank     int
-	slowStart int
-	splash    int
-	splashing int
-	lag       int
-	stale     int
-	before    string
-	runs      [][]string
-	taps      []string
-	fail      map[string]bool
-	deaf      bool
-	unread    bool
+	screens      map[string][]widget
+	leads        map[string]string
+	gated        map[string]string
+	slow         map[string]int
+	outside      map[string]bool
+	at           string
+	stack        []string
+	page         int
+	typed        map[string]string
+	focus        string
+	refs         *look.Refs
+	over         map[string]string
+	floating     map[string]bool
+	sheet        map[string]bool
+	edgeSwipe    map[string]bool
+	keyboard     map[string]bool
+	inTask       map[string]bool
+	keepPage     map[string]bool
+	failLaunches int
+	lastPage     map[string]int
+	typing       bool
+	blank        int
+	slowStart    int
+	splash       int
+	splashing    int
+	lag          int
+	stale        int
+	before       string
+	runs         [][]string
+	taps         []string
+	fail         map[string]bool
+	deaf         bool
+	unread       bool
 }
 
 func newFakeApp() *fakeApp {
 	return &fakeApp{screens: map[string][]widget{}, leads: map[string]string{}, gated: map[string]string{},
-		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}}
+		outside: map[string]bool{}, typed: map[string]string{}, refs: look.NewRefs(), fail: map[string]bool{}, over: map[string]string{}, floating: map[string]bool{}, sheet: map[string]bool{}, edgeSwipe: map[string]bool{}, keyboard: map[string]bool{}, inTask: map[string]bool{}, keepPage: map[string]bool{}, lastPage: map[string]int{}}
 }
 
 func (f *fakeApp) screen(name string, widgets ...widget) { f.screens[name] = widgets }
@@ -110,7 +121,7 @@ func (f *fakeApp) window(id int, name string, page int) *ui.Window {
 		}
 		top := first + row*150
 		row++
-		n := &ui.Node{Depth: 2, Bounds: ui.Rect{L: win.Bounds.L, T: top, R: win.Bounds.R, B: top + 120}, Enabled: !w.off, Text: w.text, Hint: w.hint}
+		n := &ui.Node{Depth: 2, Bounds: ui.Rect{L: win.Bounds.L, T: top, R: win.Bounds.R, B: top + 120}, Enabled: !w.off, Selected: w.selected, Text: w.text, Hint: w.hint}
 		if w.id != "" {
 			n.ID = fakePkg + ":id/" + w.id
 		}
@@ -124,6 +135,10 @@ func (f *fakeApp) window(id int, name string, page int) *ui.Window {
 			n.Class = "android.widget.TextView"
 		}
 		win.Nodes = append(win.Nodes, n)
+		for j, text := range w.sub {
+			win.Nodes = append(win.Nodes, &ui.Node{Depth: 3, Class: "android.widget.TextView", Enabled: true, Text: text,
+				Bounds: ui.Rect{L: win.Bounds.L + 20, T: top + 10 + j*50, R: win.Bounds.R - 20, B: top + 55 + j*50}})
+		}
 	}
 	return win
 }
@@ -143,6 +158,10 @@ func (f *fakeApp) Read(ctx context.Context) (*look.Listing, error) {
 		at = "<splash>"
 	}
 	wins := []*ui.Window{f.window(1, at, page)}
+	if f.typing {
+		wins = append([]*ui.Window{{ID: 3, Type: "keyboard", Package: fakePkg, Bounds: ui.Rect{T: 1400, R: 1080, B: 2400},
+			Nodes: []*ui.Node{{Depth: 0, Class: "Keyboard", Bounds: ui.Rect{T: 1400, R: 1080, B: 2400}, Enabled: true}}}}, wins...)
+	}
 	if under := f.over[at]; under != "" {
 		wins = append(wins, f.window(2, under, 0))
 	}
@@ -153,7 +172,7 @@ func (f *fakeApp) Read(ctx context.Context) (*look.Listing, error) {
 
 var (
 	selID   = regexp.MustCompile(`id: "((?:[^"\\]|\\.)*)"`)
-	selText = regexp.MustCompile(`(?:text: |^)"((?:[^"\\]|\\.)*)"`)
+	selText = regexp.MustCompile(`(?:text: |element: |^)"((?:[^"\\]|\\.)*)"`)
 )
 
 func unescape(quoted string) string {
@@ -184,7 +203,12 @@ func (f *fakeApp) open(name string) {
 	if name != f.at {
 		f.before, f.stale = f.at, f.lag
 	}
+	f.typing = f.keyboard[name]
+	f.lastPage[f.at] = f.page
 	f.at, f.page, f.typed, f.focus = name, 0, map[string]string{}, ""
+	if f.keepPage[name] {
+		f.page = f.lastPage[name]
+	}
 }
 
 func (f *fakeApp) Run(ctx context.Context, steps []string) error {
@@ -193,7 +217,21 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 		name, arg, _ := strings.Cut(step, ": ")
 		switch name {
 		case "launchApp":
+			if f.failLaunches > 0 {
+				f.failLaunches--
+				return fmt.Errorf("agent did not answer \"awaitPackage\" within 25s")
+			}
+			if arg == "{stopApp: false}" && f.inTask[f.at] {
+				continue
+			}
+			if arg == "{stopApp: false}" && f.outside[f.at] && len(f.stack) > 0 {
+				prev := f.stack[len(f.stack)-1]
+				f.stack = f.stack[:len(f.stack)-1]
+				f.open(prev)
+				continue
+			}
 			f.stack = nil
+			f.lastPage = map[string]int{}
 			f.open("home")
 			f.blank = f.slowStart
 			f.splashing = f.splash
@@ -206,6 +244,8 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 			prev := f.stack[len(f.stack)-1]
 			f.stack = f.stack[:len(f.stack)-1]
 			f.open(prev)
+		case "hideKeyboard":
+			f.typing = false
 		case "scroll":
 			if f.page < f.pages() {
 				f.page++
@@ -215,13 +255,40 @@ func (f *fakeApp) Run(ctx context.Context, steps []string) error {
 			if err != nil {
 				return err
 			}
-			if w.page < f.page {
+			if w.page < f.page && !strings.Contains(arg, "direction: UP") {
 				return fmt.Errorf("%s is above the view", arg)
 			}
 			f.page = w.page
+		case "swipe":
+			if arg == "{direction: DOWN}" {
+				if f.page > 0 {
+					f.page--
+				}
+				continue
+			}
+			if strings.Contains(arg, `start: "1%,50%"`) && f.edgeSwipe[f.at] && len(f.stack) > 0 {
+				prev := f.stack[len(f.stack)-1]
+				f.stack = f.stack[:len(f.stack)-1]
+				f.open(prev)
+				continue
+			}
+			if !strings.Contains(arg, `"Sheet Grabber"`) || !strings.Contains(arg, "direction: DOWN") || !f.sheet[f.at] {
+				continue
+			}
+			prev := f.stack[len(f.stack)-1]
+			f.stack = f.stack[:len(f.stack)-1]
+			f.open(prev)
 		case "inputText":
 			f.typed[f.focus] = unescape(strings.Trim(arg, `"`))
 		case "tapOn":
+			if strings.Contains(arg, "point:") {
+				if f.floating[f.at] && len(f.stack) > 0 {
+					prev := f.stack[len(f.stack)-1]
+					f.stack = f.stack[:len(f.stack)-1]
+					f.open(prev)
+				}
+				continue
+			}
 			if f.splashing > 0 {
 				return fmt.Errorf("no element matches %s on the splash", arg)
 			}

@@ -20,6 +20,7 @@ type rawNode struct {
 	E  string `json:"e"`
 	SD string `json:"sd"`
 	F  int    `json:"f"`
+	IT int    `json:"it"`
 	CI []int  `json:"ci"`
 	II []int  `json:"ii"`
 	O  *int   `json:"o"`
@@ -176,6 +177,37 @@ const (
 	fMoreBefore
 )
 
+func inputType(it int) string {
+	class, variation := it&0x0f, it&0xff0
+	switch class {
+	case 0x01:
+		switch variation {
+		case 0x20, 0xd0:
+			return "email"
+		case 0x10:
+			return "url"
+		case 0x80, 0x90, 0xe0:
+			return "password"
+		case 0x60:
+			return "name"
+		}
+		return "text"
+	case 0x02:
+		if variation == 0x10 {
+			return "password"
+		}
+		return "number"
+	case 0x03:
+		return "phone"
+	case 0x04:
+		if variation == 0x20 {
+			return "time"
+		}
+		return "date"
+	}
+	return ""
+}
+
 func convert(r rawNode) *ui.Node {
 	n := &ui.Node{
 		Depth: r.D, Bounds: ui.Rect{L: r.B[0], T: r.B[1], R: r.B[2], B: r.B[3]},
@@ -186,6 +218,7 @@ func convert(r rawNode) *ui.Node {
 		LongClickable: r.F&fLongClickable != 0, ShowingHint: r.F&fShowingHint != 0, Visible: r.F&fVisible != 0,
 		MoreAfter: r.F&fMoreAfter != 0, MoreBefore: r.F&fMoreBefore != 0,
 	}
+	n.InputType = inputType(r.IT)
 	if len(r.CI) == 2 {
 		n.Coll = &ui.Coll{Rows: r.CI[0], Cols: r.CI[1]}
 	}

@@ -186,7 +186,8 @@ row:
 ```
 
 `@N` ref, kind, label (text or accessibility label), `#id`, then state: `hint=`, `value=` (an
-iOS element's accessibility value, such as a stepper's count, when it has a label), `focused`,
+iOS element's accessibility value, such as a stepper's count, when it has a label), `type=`
+(a field's input type, such as `type=email`, where Android or the web says it), `focused`,
 `checked`/`unchecked`, `selected`, `disabled`, `scrollable`. Refs are valid until the screen
 changes; use them in `tb do` (`tapOn: @12`), never in saved flows.
 
@@ -295,7 +296,8 @@ screens are found, reached and asserted by name, without exploring again.
 
 **Screens and names.** A screen is known by the ids on it and the labels of its controls, not
 by its text, so two products shown by one layout are one screen and a scrolled list is still
-the same screen. A dialog, sheet or drawer is an `overlay` of its screen, and a change that
+the same screen. A dialog, bottom sheet, menu or pop-up is an `overlay` of its screen, and
+the map says which (`[bottom sheet]`; the headline counts each form), and a change that
 keeps most of the screen (a revealed section, content that loaded late) is a `state`; both
 are named after their screen: `Overlays / Sheet`. Every screen keeps several names: its
 title or headings, the label that was tapped to open it, its route (the web), names given
@@ -311,15 +313,17 @@ flow that lands on the wrong screen fails there.
 **What the crawl does not tap.** A label that starts with delete, remove, pay, buy, send,
 sign out, reset and the like, or a label of four words or fewer with such a word anywhere
 ("Yes, delete"), even while it is disabled; an icon with no words is judged by its id, read as
-words (`btn_delete`); `--deny RE` replaces the list, `--allow RE` lets them through. Also
+words (`btn_delete`); `--deny RE` replaces the list, `--allow RE` lets them through; the map keeps both, so later runs for the app use them unless given again, and say so; `default` goes back to the built-in list (`--deny default`) or none (`--allow default`). Also
 disabled controls, and elements only a screen point can reach. Rows of a list are tapped
 until three in a row lead to the same screen; the rest are marked `sampled`. A link that
 leaves the app is recorded and not followed. Map a debug build or a test account: the crawl
 taps nearly everything else.
 
 **Forms and sign-in.** Fields are not typed into unless `--inputs` is given: a YAML map of
-field pattern (matched against the id, hint or label) to value, or `auto` for placeholder
-values. With it, actions that did nothing or were disabled are tried again after filling the
+field pattern (matched against the id, hint or label) to value, or `auto` for a sample of
+the field's type with a random part (`tester+k3f9@example.com`, a phone number, a date, a
+password): the type comes from the field where the platform tells it (Android, web, iOS
+secure fields), else from its id, hint or label. With it, actions that did nothing or were disabled are tried again after filling the
 screen's fields. Values are stored in the map file, so write a password or code as
 `${NAME}` (`password: ${TEST_PW}`): tb reads it from the environment when it types, the map
 keeps only `${NAME}`, and `tb map go`, `path --run` and `leads --run` read it again. `--start-flow

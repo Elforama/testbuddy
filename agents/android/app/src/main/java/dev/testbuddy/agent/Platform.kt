@@ -107,6 +107,7 @@ interface UiNode {
     val selected: Boolean
     val checkable: Boolean
     val password: Boolean
+    val inputType: Int get() = 0
     val editable: Boolean
     val longClickable: Boolean
     val focusable: Boolean

@@ -326,3 +326,16 @@ func TestConvertDrawingOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestConvertInputType(t *testing.T) {
+	cases := map[int]string{
+		0: "", 0x01: "text", 0x21: "email", 0xd1: "email", 0x11: "url", 0x81: "password", 0x91: "password",
+		0xe1: "password", 0x61: "name", 0x02: "number", 0x12: "password", 0x1002: "number", 0x03: "phone",
+		0x04: "date", 0x14: "date", 0x24: "time",
+	}
+	for it, want := range cases {
+		if got := convert(rawNode{IT: it}).InputType; got != want {
+			t.Errorf("input type %#x: %q, want %q", it, got, want)
+		}
+	}
+}

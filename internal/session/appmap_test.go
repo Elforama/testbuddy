@@ -248,7 +248,7 @@ func TestAnAliasAddedWhileACrawlRunsIsKept(t *testing.T) {
 	if err := m.Save(path); err != nil {
 		t.Fatal(err)
 	}
-	f.onLaunch = func() {
+	f.onScreen = func() {
 		m, err := appmap.Load(path)
 		if err != nil {
 			return
@@ -265,5 +265,62 @@ func TestAnAliasAddedWhileACrawlRunsIsKept(t *testing.T) {
 	}
 	if !slices.Contains(m.Screens[0].Names.Aliases, "options") {
 		t.Fatalf("the crawl's save dropped an alias added meanwhile: %+v", m.Screens[0].Names)
+	}
+}
+
+func TestTheFirstCrawlsDenyListIsKeptForTheApp(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "deny": "^wi-fi"}, dir)
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "fresh": true}, dir)
+	m, err := appmap.Load(appmap.DefaultPath(dir, "com.app", "android"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Deny != "^wi-fi" {
+		t.Errorf("the map keeps deny %q, want the first crawl's ^wi-fi", m.Deny)
+	}
+	for _, a := range m.Screens[0].Actions {
+		if a.Label == "Wi-Fi" && a.Status != appmap.StatusDenied {
+			t.Errorf("the second crawl tapped Wi-Fi (%s): it should use the app's saved deny list", a.Status)
+		}
+	}
+}
+
+func TestTheCrawlReportListsWhatTheDenyListBlocked(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "deny": "^wi-fi"}, t.TempDir())
+	if !strings.Contains(resp.Text, "deny list") || !strings.Contains(resp.Text, `"Wi-Fi"`) {
+		t.Errorf("the report does not list the denied Wi-Fi:\n%s", resp.Text)
+	}
+}
+
+func TestASavedAllowListIsNamedAndCanBeReset(t *testing.T) {
+	quietMapSleep(t)
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(mapSettingsScreen()...)
+	addDev(s, f, "")
+	dir := t.TempDir()
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "allow": "^wi-fi"}, dir)
+	resp, _ := call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "fresh": true}, dir)
+	if !strings.Contains(resp.Text, "^wi-fi") || !strings.Contains(resp.Text, "--allow default") {
+		t.Errorf("a run with the saved allow list does not say so:\n%s", resp.Text)
+	}
+	call(t, s.appMap, map[string]any{"mode": "crawl", "app": "com.app", "fresh": true, "allow": "default"}, dir)
+	m, err := appmap.Load(appmap.DefaultPath(dir, "com.app", "android"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Allow != "" {
+		t.Errorf("--allow default left %q saved", m.Allow)
 	}
 }

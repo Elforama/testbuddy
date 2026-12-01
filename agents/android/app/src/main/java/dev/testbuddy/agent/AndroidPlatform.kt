@@ -235,6 +235,7 @@ class AndroidNode(private val n: AccessibilityNodeInfo, private val prefetchChil
     override val selected: Boolean get() = n.isSelected
     override val checkable: Boolean get() = n.isCheckable
     override val password: Boolean get() = n.isPassword
+    override val inputType: Int get() = n.inputType
     override val editable: Boolean get() = n.isEditable
     override val longClickable: Boolean get() = n.isLongClickable
     override val focusable: Boolean get() = n.isFocusable

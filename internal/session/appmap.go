@@ -189,11 +189,29 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if m != nil && (m.App != app || m.Platform != platform) {
 		return fail(2, "%s maps %s on %s, not %s on %s: pass --map or --fresh", path, m.App, m.Platform, app, platform)
 	}
-	deny, err := compileOption("deny", a.Deny)
+	denyPat, allowPat := a.Deny, a.Allow
+	inherited := ""
+	for _, old := range []*appmap.Map{m, before} {
+		if old != nil && denyPat == "" && old.Deny != "" {
+			denyPat = old.Deny
+			inherited += fmt.Sprintf("note: using the deny list saved with the map, %q (--deny default for the built-in one)\n", old.Deny)
+		}
+		if old != nil && allowPat == "" && old.Allow != "" {
+			allowPat = old.Allow
+			inherited += fmt.Sprintf("note: using the allow list saved with the map, %q (--allow default for none)\n", old.Allow)
+		}
+	}
+	if denyPat == "default" {
+		denyPat = ""
+	}
+	if allowPat == "default" {
+		allowPat = ""
+	}
+	deny, err := compileOption("deny", denyPat)
 	if err != nil {
 		return fail(2, "%v", err)
 	}
-	allow, err := compileOption("allow", a.Allow)
+	allow, err := compileOption("allow", allowPat)
 	if err != nil {
 		return fail(2, "%v", err)
 	}
@@ -278,6 +296,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		}
 		m = appmap.New(app, platform, start)
 	}
+	m.Deny, m.Allow = denyPat, allowPat
 	if a.Shots != "" {
 		dir := a.Shots
 		if !filepath.IsAbs(dir) {
@@ -323,11 +342,15 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 	if crawlErr != nil {
 		return fail(1, "%v", crawlErr)
 	}
-	text := kept + m.Headline() + "\n"
+	text := inherited + kept + m.Headline() + "\n"
 	if why := c.Stopped(); why != "" {
 		text += "stopped early: " + why + " (run tb map again to continue)\n"
 	}
-	text += fmt.Sprintf("%d actions in %.0f s, %d returns by relaunch\nsaved %s\n", m.Stats.Actions, m.Stats.Seconds, m.Stats.Restores, path)
+	text += fmt.Sprintf("%d actions in %.0f s, %d returns by relaunch\n", m.Stats.Actions, m.Stats.Seconds, m.Stats.Restores)
+	if lines := m.Denied(); len(lines) > 0 {
+		text += "not tapped, on the deny list (--allow RE to tap them):\n  " + strings.Join(lines, "\n  ") + "\n"
+	}
+	text += "saved " + path + "\n"
 	resp := daemon.Response{OK: true, Text: text}
 	if a.JSON {
 		resp.JSON, _ = json.Marshal(struct {

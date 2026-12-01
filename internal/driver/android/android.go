@@ -332,7 +332,7 @@ type hello struct {
 	Seq        int64   `json:"-"`
 }
 
-func agentVersion() string { return "0.1.67" }
+func agentVersion() string { return "0.1.68" }
 
 func dialHello(port int, timeout time.Duration) (*wire.Conn, hello, error) {
 	c, h, _, err := dialAgent(port, timeout, infoWait)

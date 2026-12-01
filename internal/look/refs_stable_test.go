@@ -2,6 +2,7 @@ package look
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/elforama/testbuddy/internal/match"
@@ -173,5 +174,22 @@ func TestSelectorForFirstOfSeveral(t *testing.T) {
 	expectSelectors(t, s, l, "Edit", want...)
 	if got := SelectorFor(s, labelled(l, "Edit")[0], true); got != want[0] {
 		t.Errorf("check selector = %s, want %s", got, want[0])
+	}
+}
+
+func TestASelectorIsNotAnchoredOnTheStatusBar(t *testing.T) {
+	bar := &ui.Window{ID: 9, Type: "system", Package: "com.android.systemui", Bounds: rect(0, 0, phoneW, 80),
+		Nodes: []*ui.Node{nd(0, "android.widget.FrameLayout", rect(0, 0, phoneW, 80)), nd(1, "android.widget.ImageView", rect(900, 10, 960, 70), desc("Cellular, one bar"))}}
+	app := appWin(nd(0, "android.widget.FrameLayout", rect(0, 80, phoneW, phoneH)),
+		nd(1, "android.widget.TextView", rect(40, 120, 300, 200), text("Lists"), click),
+		nd(1, "android.widget.TextView", rect(40, 400, 1000, 500), text("Groceries"), click),
+		nd(1, "android.view.View", rect(0, 2200, 360, 2400), id("com.example.app:id/grocery_lists"), selected),
+		nd(2, "android.widget.TextView", rect(40, 2250, 300, 2350), text("Lists")))
+	s := screenOf("android", phoneW, phoneH, app, bar)
+	l := Build(s, NewRefs())
+	for _, e := range l.Elements {
+		if sel := SelectorFor(s, e, false); strings.Contains(sel, "Cellular") {
+			t.Errorf("%s is found by %s, which leans on the status bar", e.Label, sel)
+		}
 	}
 }

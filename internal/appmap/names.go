@@ -59,18 +59,27 @@ func notTitlePlaces(l *look.Listing) map[int]bool {
 
 func Title(l *look.Listing, only map[int]bool) string {
 	skip := notTitlePlaces(l)
+	system := func(e *look.Element) bool {
+		band := l.Platform != "web" && l.Height > 0 && e.Bounds[1] >= 0 && e.Bounds[3]*100 < l.Height*6
+		return sheetMark.MatchString(e.Label) || sheetMark.MatchString(e.ID) || band
+	}
 	use := func(e *look.Element) bool {
-		return (only == nil || only[e.Ref]) && e.Covered == "" && onScreen(e) && titleWorthy(e.Label)
+		return (only == nil || only[e.Ref]) && e.Covered == "" && onScreen(e) && titleWorthy(e.Label) && !system(e)
 	}
 	for _, e := range l.Elements {
 		if e.Kind == "Heading" && use(e) {
 			return e.Label
 		}
 	}
+	if only == nil {
+		if bar := besideBack(l, use); bar != "" {
+			return bar
+		}
+	}
 	var best *look.Element
 	first := l.Height
 	for _, e := range l.Elements {
-		if e.Covered == "" && onScreen(e) && e.Bounds[1] < first {
+		if e.Covered == "" && onScreen(e) && !system(e) && e.Bounds[1] < first {
 			first = e.Bounds[1]
 		}
 	}
@@ -79,7 +88,7 @@ func Title(l *look.Listing, only map[int]bool) string {
 		limit = l.Height
 	}
 	for _, e := range l.Elements {
-		if e.Tappable || isField(e.Kind) || !use(e) || skip[e.Ref] || (e.Kind != "Text" && e.Kind != "View") {
+		if e.Tappable || isField(e.Kind) || !use(e) || skip[e.Ref] || (e.Kind != "Text" && e.Kind != "View") || inSelected(e) {
 			continue
 		}
 		if e.Bounds[1] > limit {
@@ -89,10 +98,88 @@ func Title(l *look.Listing, only map[int]bool) string {
 			best = e
 		}
 	}
+	if best == nil && only == nil {
+		for _, e := range l.Elements {
+			if e.Tappable && e.Kind == "Button" && e.ID == "" && e.Bounds[0]*2 < l.Width && use(e) && !inSelected(e) && e.Bounds[1] <= limit &&
+				(best == nil || e.Bounds[1] < best.Bounds[1]) {
+				best = e
+			}
+		}
+	}
 	if best != nil {
 		return best.Label
 	}
 	return ""
+}
+
+func besideBack(l *look.Listing, use func(*look.Element) bool) string {
+	for _, b := range l.Elements {
+		if !b.Tappable || !(backLike.MatchString(b.Label) || backLike.MatchString(b.ID)) || b.Bounds[1] > l.Height/4 {
+			continue
+		}
+		var best *look.Element
+		for _, e := range l.Elements {
+			cy := (e.Bounds[1] + e.Bounds[3]) / 2
+			if isField(e.Kind) && e != b && e.Covered == "" && onScreen(e) && cy >= b.Bounds[1] && cy <= b.Bounds[3] && e.Bounds[0] >= b.Bounds[2] {
+				if hint := fieldHint(l, e); titleWorthy(hint) && (best == nil || e.Bounds[0] < best.Bounds[0]) {
+					return hint
+				}
+				continue
+			}
+			if e == b || cy < b.Bounds[1] || cy > b.Bounds[3] || e.Bounds[0] < b.Bounds[2] || !use(e) || isField(e.Kind) || inControl(l, e) {
+				continue
+			}
+			if e.Kind != "Text" && e.Kind != "View" && e.Kind != "Button" {
+				continue
+			}
+			if e.Tappable && (e.ID != "" || e.Bounds[0]*2 > l.Width) {
+				continue
+			}
+			if best == nil || e.Bounds[0] < best.Bounds[0] {
+				best = e
+			}
+		}
+		if best != nil {
+			return best.Label
+		}
+	}
+	return ""
+}
+
+func fieldHint(l *look.Listing, f *look.Element) string {
+	if f.Hint != "" || f.Node == nil {
+		return f.Hint
+	}
+	for _, e := range l.Elements {
+		if e.Node != nil && e.Node.Parent == f.Node && e.Label != "" {
+			return e.Label
+		}
+	}
+	return ""
+}
+
+func inControl(l *look.Listing, e *look.Element) bool {
+	if e.Node == nil {
+		return false
+	}
+	for n := e.Node.Parent; n != nil; n = n.Parent {
+		if n.Clickable && n.Bounds.W()*10 < l.Width*6 {
+			return true
+		}
+	}
+	return false
+}
+
+func inSelected(e *look.Element) bool {
+	if e.Node == nil {
+		return false
+	}
+	for n := e.Node; n != nil; n = n.Parent {
+		if n.Selected {
+			return true
+		}
+	}
+	return false
 }
 
 func Headings(l *look.Listing, only map[int]bool) []string {
