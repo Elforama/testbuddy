@@ -57,6 +57,8 @@ several are available.
   `runFlow: {when: {platform: iOS}, commands: [...]}`. iOS has no back key: `tapOn: {id: BackButton}`.
 <!-- /shared -->
 - `tb test` turns Android animations off; a `tb do` session leaves them on.
+- A suite over several devices: `--shard-split N` (one queue on this machine); over CI machines:
+  `--shard I/N` on each (a fixed share, the same flows and N everywhere). See the cli reference.
 - In a TestBuddy checkout, `bench/flows/scenarios` holds working flows to model on.
 
 ## Map an app, then work by screen name

@@ -80,6 +80,8 @@ tb test web-flow.yaml -p web --headless          # web flows: Chrome without a w
 - iOS bundle ids often differ from Android package names: pass the right `-e APP_ID` per platform.
 - `tb test` turns Android animations off for the run (`--keep-animations` to keep them); a
   `tb do` session leaves them on.
+- A suite over several devices: `--shard-split N` (one queue on this machine); over CI machines:
+  `--shard I/N` on each (a fixed share, the same flows and N everywhere). See [cli.md](cli.md).
 - `tb a11y` checks app code (no device) for elements tb cannot find or tap. Run it after
   adding or changing a screen; `--changed` checks only new lines.
 - Full options: [cli.md](cli.md).
