@@ -1,6 +1,6 @@
 ---
 name: tb
-description: Run, write, and debug TestBuddy YAML UI tests on Android, iOS simulators, and Chrome. Use when a task calls for inspecting or driving an app, reproducing a UI failure, or previewing, saving, and replaying an interactive session as a test.
+description: Run, write, and debug TestBuddy YAML UI tests on Android, iOS simulators, and Chrome. Use when a task calls for inspecting or driving an app, reproducing a UI failure, or previewing, saving, and replaying an interactive session as a test, or when a tb command printed an error (a device in use, no devices, a failed step).
 ---
 
 # TestBuddy
@@ -61,8 +61,15 @@ physical iPhones are not supported.
 - `tb test` turns Android animations off; a `tb do` session leaves them on.
 - `tb a11y [paths]` checks app source (no device) for elements tb cannot find or tap; `--changed`
   checks only new lines, `--fix` adds missing ids where it can.
-- A suite over several devices: `--shard-split N` (one queue on this machine); over CI machines:
-  `--shard I/N` on each (a fixed share, the same flows and N everywhere). See the cli reference.
+- **A suite on CI machines:** every job starts its own emulator or simulator, installs the app
+  on it, then runs `tb test flows/ -p android --shard I/N --format junit --output report-I.xml`:
+  the same flows, tags and N in every job, I its own number. Turn fail-fast off so one failing
+  job keeps the others' reports, and upload each report under its own name. Example workflow:
+  [cli.md](references/cli.md#on-ci). On one machine, `--shard-split N` spreads flows over N devices.
+- **A video for a pull request:** `tb test flows/x.yaml -d DEVICE --record --annotate` (`tb replay`
+  takes the same two). `--annotate` is refused without `--record`, and needs `ffmpeg` for the tap
+  rings and step captions. The video is `recording.mp4` in the flow's debug folder (`videos` in
+  `--json`); pass `--debug-output DIR` to know where.
 - In a TestBuddy checkout, `bench/flows/scenarios` holds working flows to model on.
 
 ## Map an app, then work by screen name

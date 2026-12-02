@@ -76,6 +76,70 @@ person (`left FILE:LINE …: why`).
 A folder run uses the folder's `config.yaml` (flows globs, include/exclude tags,
 execution order); see [flows.md](flows.md#workspaces).
 
+### A video for a pull request
+
+```bash
+tb test flows/checkout.yaml -d emulator-5554 --record --annotate --debug-output pr-video
+```
+
+The video is `pr-video/<flow name>/recording.mp4` (also under `videos` in `--json`). Use both
+options together: `--annotate` without `--record` is refused (exit 2). `--annotate` holds each
+tap's result on screen about a second, draws a ring where each touch landed and names each step
+in a band below the app; it needs `ffmpeg` on PATH (without it the plain recording is kept and
+the log says why). `tb replay FLOW -d DEVICE --record --annotate` does the same for one flow.
+Not for ordinary runs: the holds make the flow slower.
+
+### On CI
+
+Split a suite over machines with a job per share. Each job needs its own device: start the
+emulator (or boot the simulator) first, install the app on it, then run its share. A GitHub
+Actions example for Android:
+
+```yaml
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tb
+        run: |
+          curl -fsSL https://github.com/Elforama/testbuddy/releases/latest/download/tb_linux_amd64.tar.gz | tar -xz
+          sudo mv tb_linux_amd64/tb /usr/local/bin/
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Build the app
+        run: ./gradlew assembleDebug
+      - name: Run this job's share on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            tb test flows/ -p android --shard ${{ matrix.shard }}/4 --format junit --output report-${{ matrix.shard }}.xml --debug-output debug-${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-${{ matrix.shard }}
+          path: |
+            report-${{ matrix.shard }}.xml
+            debug-${{ matrix.shard }}
+```
+
+- Every job runs the same flows with the same tags and the same N; only I differs.
+- The emulator starts before anything is installed: the install and the run go in the step
+  that has the device (here the emulator runner's `script`).
+- `fail-fast: false` keeps the other jobs running when one fails, and `!cancelled()` uploads
+  a failed job's report and debug files too.
+- A job whose share is empty passes and still writes its (empty) report.
+- `--shard-split N` inside a job spreads its share over N devices on that machine.
+
 ## Drive a device
 
 | Command | What it does |

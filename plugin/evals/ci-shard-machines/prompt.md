@@ -8,5 +8,6 @@ allowed_tools: [Read, Write, Edit, Glob, Grep, Skill]
 Our tb suite in flows/ (about 40 Android flows for com.acme.shop) takes too long on one
 GitHub Actions runner. Write .github/workflows/e2e.yml that splits the suite across 4
 runners in parallel, each with its own Android emulator, and keeps a JUnit report from every
-runner. Assume a step that builds and installs the app and one that starts an emulator
-already exist; you can stub them as run steps. Don't run anything.
+runner. The app builds with `./gradlew assembleDebug` into
+app/build/outputs/apk/debug/app-debug.apk. Write real steps, not placeholders. Don't run
+anything.

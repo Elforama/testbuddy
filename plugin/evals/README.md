@@ -34,7 +34,7 @@ claude plugin eval plugin --runs 3 -j 6 --model sonnet --judge-model sonnet --tr
 - Each case also runs without the plugin, so the report shows how much the skill adds (`delta`).
 - Use `--judge-model sonnet`: the default judge (Haiku) fails correct flows at random.
 - One case: `--case plan-app-map`. Results and `report.html` go to `plugin/evals/results/` (ignored by git).
-- A full run of 3 runs per case costs about $6.60 and takes about 4.5 minutes.
+- A full run of 3 runs per case costs about $6.50 and takes about 3.5 minutes.
 
 ## Why no case runs `tb`
 
