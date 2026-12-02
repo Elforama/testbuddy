@@ -116,26 +116,50 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Restore the built Android apps
+        id: apps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/android-apps
+          key: android-apps-jdk21-flutter3.41.7-${{ hashFiles('agents/android/**', 'bench/android/**', 'bench/flutter/lib/**', 'bench/flutter/android/**', 'bench/flutter/pubspec.yaml', 'bench/flutter/pubspec.lock') }}
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build tb with this commit's Android agent
+        if: steps.apps-cache.outputs.cache-hit != 'true'
+      - name: Build the Android agent
+        if: steps.apps-cache.outputs.cache-hit != 'true'
         run: |
           (cd agents/android && ./gradlew assembleDebug)
-          cp agents/android/app/build/outputs/apk/debug/app-debug.apk internal/driver/android/assets/tb-agent.apk
-          go build -o bin/tb ./cmd/tb
+          mkdir -p build/android-apps
+          cp agents/android/app/build/outputs/apk/debug/app-debug.apk build/android-apps/tb-agent.apk
       - name: Build Buddy Bench (Android)
-        run: echo "BENCH_APK=$(bench/android/build.sh | tail -n 1)" >> "$GITHUB_ENV"
+        if: steps.apps-cache.outputs.cache-hit != 'true'
+        run: cp "$(bench/android/build.sh | tail -n 1)" build/android-apps/bench.apk
       - uses: subosito/flutter-action@v2
+        if: steps.apps-cache.outputs.cache-hit != 'true'
         with:
           flutter-version: '3.41.7'
           cache: true
       - name: Build Buddy Bench Flutter
+        if: steps.apps-cache.outputs.cache-hit != 'true'
         working-directory: bench/flutter
         run: |
           flutter build apk --debug --target-platform android-x64
-          echo "FLUTTER_BENCH_APK=$PWD/build/app/outputs/flutter-apk/app-debug.apk" >> "$GITHUB_ENV"
+          cp build/app/outputs/flutter-apk/app-debug.apk ../../build/android-apps/bench-flutter.apk
+      - name: Save the built Android apps
+        if: steps.apps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/android-apps
+          key: ${{ steps.apps-cache.outputs.cache-primary-key }}
+      - name: Build tb with this commit's Android agent
+        run: |
+          cp build/android-apps/tb-agent.apk internal/driver/android/assets/tb-agent.apk
+          go build -o bin/tb ./cmd/tb
+          echo "BENCH_APK=$PWD/build/android-apps/bench.apk" >> "$GITHUB_ENV"
+          echo "FLUTTER_BENCH_APK=$PWD/build/android-apps/bench-flutter.apk" >> "$GITHUB_ENV"
       # The emulator shares the runner with the native and Flutter builds. Free
       # the build JVMs before measuring device actions.
       - name: Stop build daemons before starting Android
+        if: steps.apps-cache.outputs.cache-hit != 'true'
         run: |
           (cd bench/flutter/android && ./gradlew --stop)
           (cd agents/android && ./gradlew --stop)
@@ -148,7 +172,17 @@ jobs:
       # The emulator's system image, before the emulator steps (which install it again only if
       # it is missing): its download can come back corrupt ("Error reading Zip content"), with a
       # warning and exit status 0, so a try counts only once the image is there.
+      - name: Locate the emulator's system image
+        id: sysimg
+        run: echo "dir=$ANDROID_HOME/system-images/android-${API_LEVEL}/google_apis/x86_64" >> "$GITHUB_OUTPUT"
+      - name: Restore the emulator's system image
+        id: sysimg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.sysimg.outputs.dir }}
+          key: sysimg-${{ env.API_LEVEL }}-google_apis-x86_64
       - name: Install the emulator's system image
+        if: steps.sysimg-cache.outputs.cache-hit != 'true'
         run: |
           pkg="system-images;android-${API_LEVEL};google_apis;x86_64"
           img="$ANDROID_HOME/system-images/android-${API_LEVEL}/google_apis/x86_64/system.img"
@@ -160,6 +194,12 @@ jobs:
             sleep 15
           done
           exit 1
+      - name: Save the emulator's system image
+        if: steps.sysimg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.sysimg.outputs.dir }}
+          key: ${{ steps.sysimg-cache.outputs.cache-primary-key }}
       # A booted emulator snapshot, saved once, so later runs skip the cold boot.
       - name: Emulator snapshot cache
         uses: actions/cache@v4
