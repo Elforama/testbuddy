@@ -1,6 +1,6 @@
 ---
 name: tb
-description: Run, write, and debug TestBuddy YAML UI tests on Android, iOS simulators, and Chrome. Use when a task calls for inspecting or driving an app, reproducing a UI failure, or previewing, saving, and replaying an interactive session as a test.
+description: Run, write, and debug TestBuddy YAML UI tests on Android, iOS simulators, and Chrome. Use when a task calls for inspecting or driving an app, reproducing a UI failure, or previewing, saving, and replaying an interactive session as a test, or when a tb command printed an error (a device in use, no devices, a failed step).
 ---
 
 # TestBuddy
@@ -23,7 +23,9 @@ command overview.
 
 Use `tb devices` to discover a running Android device or emulator, booted iOS simulator,
 or Chrome, and which are free or in use (by whom). Choose the intended device explicitly when
-several are available.
+several are available. Nothing listed, or not the device you expect: `tb doctor` checks the
+Android, iOS and web setup and prints the fix for each problem. iOS means a booted simulator;
+physical iPhones are not supported.
 
 ## Write a good flow
 
@@ -57,12 +59,29 @@ several are available.
   `runFlow: {when: {platform: iOS}, commands: [...]}`. iOS has no back key: `tapOn: {id: BackButton}`.
 <!-- /shared -->
 - `tb test` turns Android animations off; a `tb do` session leaves them on.
+- `tb a11y [paths]` checks app source (no device) for elements tb cannot find or tap; `--changed`
+  checks only new lines, `--fix` adds missing ids where it can.
+- **A suite on CI machines:** every job starts its own emulator or simulator, installs the app
+  on it, then runs `tb test flows/ -p android --shard I/N --format junit --output report-I.xml`:
+  the same flows, tags and N in every job, I its own number. Turn fail-fast off so one failing
+  job keeps the others' reports, and upload each report under its own name. Example workflow:
+  [cli.md](references/cli.md#on-ci). On one machine, `--shard-split N` spreads flows over N devices.
+- **A video for a pull request:** `tb test flows/x.yaml -d DEVICE --record --annotate` (`tb replay`
+  takes the same two). `--annotate` is refused without `--record`, and needs `ffmpeg` for the tap
+  rings and step captions. The video is `recording.mp4` in the flow's debug folder (`videos` in
+  `--json`); pass `--debug-output DIR` to know where.
 - In a TestBuddy checkout, `bench/flows/scenarios` holds working flows to model on.
 
 ## Map an app, then work by screen name
 
 For more than a quick check, map the app once: `tb map -d DEVICE --app APP_ID --time 10m`
-(it does not tap labels like delete, pay, send, sign out and the like). Start
+(it does not tap labels like delete, pay, send, sign out and the like; its summary at the
+end lists each action it held back, by screen, in text output only, not in `--json`). `--deny RE` replaces that built-in list, so repeat its
+words to keep them; `--allow RE` lets matches through; the map keeps both for later runs.
+`--start-flow login.yaml` signs in after each launch (on a saved map, only with `--fresh`), `--inputs auto` fills fields with a sample of
+each field's type, and `--shots DIR` saves a screenshot of each new screen. It gets back to
+screens by closing dialogs and sheets, Back, tab bars and known routes, and relaunches only
+when those fail, saying why. Start
 every task on a mapped app with `tb map show`: one line per screen, its id, name and aliases.
 Name screens the way that list does, or by id (`s12`). When the screen you mean goes by
 another name in your task, add that name with `tb map alias "basket, shopping cart" --screen s7`
@@ -71,7 +90,7 @@ flow that reaches one, `tb map leads "Save" --on "Edit form" --to "Home" --run` 
 a button leads where it should, and `tb map go "Settings"` puts the device there to explore
 from. A name that fits several screens, or none, lists candidates with their buttons: pick one by id,
 never guess, then `tb map alias` your word onto it. After the app changes, `tb map check -d DEVICE` walks every mapped link again and
-lists what moved (exit 1); `tb map` with `--fresh` remaps it and keeps your names and aliases. See the
+lists what moved (exit 1); `tb map show --html` writes the whole map as a page; `tb map` with `--fresh` remaps it and keeps your names and aliases. See the
 [CLI reference](references/cli.md#map-an-app).
 
 ## Run and diagnose a flow

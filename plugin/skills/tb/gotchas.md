@@ -181,6 +181,8 @@ happens and what to do.
 
 - `--shard-split N` spreads flows over N devices from one queue; `--retries 1` re-runs a
   failed flow, on another device if one is free.
+- `--shard I/N` is for CI: each machine runs a fixed share (no shared queue), so every
+  machine needs the same flows, tags and N.
 - A folder run follows its `config.yaml` (globs, tags, execution order).
 - Multi-device: roles get free devices matching their `platform`/`device` (pin with
   `--device role=DEVICE`); `waitForSignal` times out after 120 s by default.

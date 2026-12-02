@@ -1,7 +1,7 @@
 ---
 name: tb
-description: Run, write and debug UI tests with tb (Test Buddy), a fast event-driven runner for Maestro-compatible YAML flows (appId + --- + steps like tapOn, assertVisible, inputText, scrollUntilVisible, runFlow; existing Maestro flows run unchanged) on Android emulators/devices, iOS simulators and Chrome. Explore an app from the shell, then preview, save and replay the recorded session as a flow. Use when the user wants to run UI/e2e flows, inspect or interact with a device screen, turn an interactive session into a verified flow, run a flow across devices, or diagnose a UI test failure.
-when_to_use: Trigger on mentions of tb, Test Buddy, Maestro flows or a .maestro folder, UI flows, e2e flows in a flows/ or .yaml folder with appId or url headers, emulator/simulator testing, "run the flows", "tap through the app", "what's on the screen", "save or replay a flow", flaky UI tests.
+description: Run, write and debug UI tests with tb (Test Buddy), a fast event-driven runner for Maestro-compatible YAML flows (appId + --- + steps like tapOn, assertVisible, inputText, scrollUntilVisible, runFlow; existing Maestro flows run unchanged) on Android emulators/devices, iOS simulators and Chrome. Explore an app from the shell, then preview, save and replay the recorded session as a flow. Use when the user wants to run UI/e2e flows, inspect or interact with a device screen, turn an interactive session into a verified flow, run a flow across devices, or diagnose a UI test failure or an error a tb command printed.
+when_to_use: Trigger on mentions of tb, Test Buddy, Maestro flows or a .maestro folder, UI flows, e2e flows in a flows/ or .yaml folder with appId or url headers, emulator/simulator testing, "run the flows", "tap through the app", "what's on the screen", "save or replay a flow", flaky UI tests, and any output or error from a tb command (a device in use, no devices listed, a failed step), even when the user only pastes it.
 allowed-tools: Bash(tb *) Bash(adb devices*) Bash(xcrun simctl list*)
 ---
 
@@ -26,6 +26,8 @@ tb devices                  # what tb can drive, and which are free or in use (b
 
 - Android: an emulator running, or a phone with USB debugging (`adb devices` lists it).
 - iOS: a **booted simulator** (`xcrun simctl list devices booted`). Physical iPhones are not supported.
+- Nothing listed, or not the device you expect: `tb doctor` checks all three and prints the fix
+  for each problem.
 - Web: Google Chrome installed. Web flows have `url:` instead of `appId:`.
 
 Emulator serials change when an emulator restarts (`emulator-5554` can come back as
@@ -80,8 +82,17 @@ tb test web-flow.yaml -p web --headless          # web flows: Chrome without a w
 - iOS bundle ids often differ from Android package names: pass the right `-e APP_ID` per platform.
 - `tb test` turns Android animations off for the run (`--keep-animations` to keep them); a
   `tb do` session leaves them on.
+- **A suite on CI machines:** every job starts its own emulator or simulator, installs the app
+  on it, then runs `tb test flows/ -p android --shard I/N --format junit --output report-I.xml`:
+  the same flows, tags and N in every job, I its own number. Turn fail-fast off so one failing
+  job keeps the others' reports, and upload each report under its own name. Example workflow:
+  [cli.md](cli.md#on-ci). On one machine, `--shard-split N` spreads flows over N devices.
+- **A video for a pull request:** `tb test flows/x.yaml -d DEVICE --record --annotate` (`tb replay`
+  takes the same two). `--annotate` is refused without `--record`, and needs `ffmpeg` for the tap
+  rings and step captions. The video is `recording.mp4` in the flow's debug folder (`videos` in
+  `--json`); pass `--debug-output DIR` to know where.
 - `tb a11y` checks app code (no device) for elements tb cannot find or tap. Run it after
-  adding or changing a screen; `--changed` checks only new lines.
+  adding or changing a screen; `--changed` checks only new lines; `--fix` adds missing ids where it can.
 - Full options: [cli.md](cli.md).
 
 When a step fails, `tb` prints the screen as it was (one line per element) and a `similar:`
@@ -162,7 +173,13 @@ Full format: [flows.md](flows.md).
 ## Map an app, then work by screen name
 
 For more than a quick check, map the app once: `tb map -d DEVICE --app APP_ID --time 10m`
-(it does not tap labels like delete, pay, send, sign out and the like). Start
+(it does not tap labels like delete, pay, send, sign out and the like; its summary at the
+end lists each action it held back, by screen, in text output only, not in `--json`). `--deny RE` replaces that built-in list, so repeat its
+words to keep them; `--allow RE` lets matches through; the map keeps both for later runs.
+`--start-flow login.yaml` signs in after each launch (on a saved map, only with `--fresh`), `--inputs auto` fills fields with a sample of
+each field's type, and `--shots DIR` saves a screenshot of each new screen. It gets back to
+screens by closing dialogs and sheets, Back, tab bars and known routes, and relaunches only
+when those fail, saying why. Start
 every task on a mapped app with `tb map show`: one line per screen, its id, name and aliases.
 Name screens the way that list does, or by id (`s12`). When the screen you mean goes by
 another name in your task, add that name with `tb map alias "basket, shopping cart" --screen s7`
@@ -171,7 +188,7 @@ flow that reaches one, `tb map leads "Save" --on "Edit form" --to "Home" --run` 
 a button leads where it should, and `tb map go "Settings"` puts the device there to explore
 from. A name that fits several screens, or none, lists candidates with their buttons: pick one by id,
 never guess, then `tb map alias` your word onto it. After the app changes, `tb map check -d DEVICE` walks every mapped link again and
-lists what moved (exit 1); `tb map` with `--fresh` remaps it and keeps your names and aliases. See
+lists what moved (exit 1); `tb map show --html` writes the whole map as a page; `tb map` with `--fresh` remaps it and keeps your names and aliases. See
 [cli.md](cli.md#map-an-app).
 
 ## Gotchas (read before diagnosing a failure)

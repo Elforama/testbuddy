@@ -122,6 +122,7 @@ Run tests:
 - tb replay f.yaml -d D --record --annotate  a video a person can follow (for a PR): captions, touches, no rush
 - tb mark "event {k: v}"  while a --annotate run records: show the event in the video (the app can POST $TB_EVENTS_URL)
 - tb test flows/ -p android --shard-split 2  spread over devices; multi-device flows declare devices: in their config
+- tb test flows/ -p android --shard 2/4  on CI: this machine runs the 2nd of 4 shares of the suite (same flows and N on every machine)
 - tb check --lint flows/          syntax, plus fragile steps: coordinates, index selectors, accidental
                                   regex text ("Sign in?"), optional assertions, flows that assert nothing
 - tb a11y [--changed]             check app code (no device) for elements tb cannot detect or tap;

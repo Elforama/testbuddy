@@ -19,3 +19,5 @@ agents/ios/.build/
 /build/
 # a stray `go build ./cmd/tb` at the top level
 /tb
+
+plugin/evals/results/
