@@ -26,6 +26,8 @@ tb devices                  # what tb can drive, and which are free or in use (b
 
 - Android: an emulator running, or a phone with USB debugging (`adb devices` lists it).
 - iOS: a **booted simulator** (`xcrun simctl list devices booted`). Physical iPhones are not supported.
+- Nothing listed, or not the device you expect: `tb doctor` checks all three and prints the fix
+  for each problem.
 - Web: Google Chrome installed. Web flows have `url:` instead of `appId:`.
 
 Emulator serials change when an emulator restarts (`emulator-5554` can come back as
@@ -83,7 +85,7 @@ tb test web-flow.yaml -p web --headless          # web flows: Chrome without a w
 - A suite over several devices: `--shard-split N` (one queue on this machine); over CI machines:
   `--shard I/N` on each (a fixed share, the same flows and N everywhere). See [cli.md](cli.md).
 - `tb a11y` checks app code (no device) for elements tb cannot find or tap. Run it after
-  adding or changing a screen; `--changed` checks only new lines.
+  adding or changing a screen; `--changed` checks only new lines; `--fix` adds missing ids where it can.
 - Full options: [cli.md](cli.md).
 
 When a step fails, `tb` prints the screen as it was (one line per element) and a `similar:`

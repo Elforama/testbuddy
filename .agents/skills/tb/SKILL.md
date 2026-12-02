@@ -23,7 +23,9 @@ command overview.
 
 Use `tb devices` to discover a running Android device or emulator, booted iOS simulator,
 or Chrome, and which are free or in use (by whom). Choose the intended device explicitly when
-several are available.
+several are available. Nothing listed, or not the device you expect: `tb doctor` checks the
+Android, iOS and web setup and prints the fix for each problem. iOS means a booted simulator;
+physical iPhones are not supported.
 
 ## Write a good flow
 
@@ -57,6 +59,8 @@ several are available.
   `runFlow: {when: {platform: iOS}, commands: [...]}`. iOS has no back key: `tapOn: {id: BackButton}`.
 <!-- /shared -->
 - `tb test` turns Android animations off; a `tb do` session leaves them on.
+- `tb a11y [paths]` checks app source (no device) for elements tb cannot find or tap; `--changed`
+  checks only new lines, `--fix` adds missing ids where it can.
 - A suite over several devices: `--shard-split N` (one queue on this machine); over CI machines:
   `--shard I/N` on each (a fixed share, the same flows and N everywhere). See the cli reference.
 - In a TestBuddy checkout, `bench/flows/scenarios` holds working flows to model on.
