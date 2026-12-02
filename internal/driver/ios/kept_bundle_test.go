@@ -16,13 +16,13 @@ const appGone = "An error was encountered processing the command (domain=NSPOSIX
 
 func TestClearStateSecondInstallGetsItsOwnTime(t *testing.T) {
 	defer func(v time.Duration) { reinstallWait = v }(reinstallWait)
-	reinstallWait = 600 * time.Millisecond
+	reinstallWait = time.Second
 	ts := stubTools(t)
 	bundle := makeBundle(t, ts.home)
 	tried := filepath.Join(t.TempDir(), "tried")
 	ts.set("xcrun", []stubRule{
 		{match: app + " app", out: bundle + "\n"},
-		{match: "simctl uninstall " + testUDID, sh: "/bin/sleep 0.4;"},
+		{match: "simctl uninstall " + testUDID, sh: "/bin/sleep 0.6;"},
 		{match: "simctl install " + testUDID, sh: "if [ ! -e " + sq(tried) + " ]; then : > " + sq(tried) + "; exec /bin/sleep 30; fi;"},
 	})
 	if err := (&Driver{info: testInfo()}).ClearState(ctxT(t), app); err != nil {
