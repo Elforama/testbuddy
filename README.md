@@ -124,7 +124,7 @@ appId: com.android.settings
 
 - `tb test` with Maestro's options (env `-e`, tags, JUnit and HTML reports), plus `--json`.
 - `--shard-split` / `--shard-all` spread a suite over devices, and `--shard 2/4` over CI
-  machines (each runs its own share); `--retries` re-runs a failed flow, on another device
+  machines (a fixed share per machine, not a shared queue); `--retries` re-runs a failed flow, on another device
   when one is free; `--from 12` starts a flow at a step.
 - A failed step prints the screen as it was and the elements most like what it looked for,
   says if the app crashed (with its error log), and leaves a debug folder: screenshot,
@@ -317,7 +317,7 @@ mobile), from their docs and release notes ([sources](#sources)).
 | **Multi-device** | | | |
 | One test drives several devices at once | ✅ One YAML file with device roles; iOS, Android and web can mix | ❌ Not supported (open feature request); run separate processes from a script | ✅ Multiremote, in code |
 | Sync between devices | ✅ `signal` / `waitForSignal`, shared `output` | ❌ | In code (one side waits for the other's result) |
-| Spread a suite over devices | ✅ `--shard-split`, `--shard-all` (one work queue) | ✅ `--shard-split`, `--shard-all` | ✅ `maxInstances`, `--shard` |
+| Spread a suite over devices | ✅ `--shard-split`, `--shard-all` (one work queue); `--shard I/N` across CI machines | ✅ `--shard-split`, `--shard-all` | ✅ `maxInstances`, `--shard` |
 | **AI agents** | | | |
 | Shell session for agents (screen as text, refs, what changed) | ✅ `tb open`, `look` (one line per element, `@refs`), `do` (prints what changed), `wait`, `watch`, `save` (as a flow) | One-shot `maestro hierarchy` (JSON, or CSV with `--compact`) | ✅ `wdio session` (v10): element refs, export to a spec |
 | MCP server | ✅ `tb mcp` (optional; the CLI is enough) | ✅ `maestro mcp` | ✅ `@wdio/mcp`; Appium has `appium-mcp` |

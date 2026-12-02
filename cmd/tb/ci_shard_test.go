@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -55,15 +56,46 @@ func TestCmdTestShardWithNoFlowsPasses(t *testing.T) {
 	dir := t.TempDir()
 	writeFlow(t, dir, "only.yaml", passingFlow)
 	code, got, errOut := shardRun(t, dir, "2/2")
-	if code != 0 || len(got) != 0 || !strings.Contains(errOut, "shard 2/2 has no flows") {
+	if code != 0 || len(got) != 0 || !strings.Contains(errOut, "shard 2/2 got no flows") {
 		t.Errorf("exit %d, ran %v, stderr %q; want 0, none, and a note", code, got, errOut)
+	}
+}
+
+func TestCmdTestEmptyShardStillWritesItsReportAndAnEmptyList(t *testing.T) {
+	dir := t.TempDir()
+	writeFlow(t, dir, "only.yaml", passingFlow)
+	report := filepath.Join(t.TempDir(), "report.xml")
+	var code int
+	out, errOut := capture(t, func() {
+		code = cmdTest([]string{dir, "-p", "android", "--shard", "2/2", "--json", "--format", "junit", "--output", report})
+	})
+	if code != 0 || !strings.Contains(out, `"flows": []`) {
+		t.Errorf("exit %d, stdout %q; want 0 and an empty flows list\nstderr: %s", code, out, errOut)
+	}
+	data, err := os.ReadFile(report)
+	if err != nil || !strings.Contains(string(data), `tests="0"`) {
+		t.Errorf("junit report: %v\n%s", err, data)
+	}
+}
+
+func TestCmdTestEmptyShardStillChecksTheOtherOptions(t *testing.T) {
+	dir := t.TempDir()
+	writeFlow(t, dir, "only.yaml", passingFlow)
+	for _, extra := range [][]string{{"--annotate"}, {"--wait-for-device", "soon"}} {
+		var code int
+		_, errOut := capture(t, func() {
+			code = cmdTest(append([]string{dir, "-p", "android", "--shard", "2/2"}, extra...))
+		})
+		if code != 2 {
+			t.Errorf("%v on an empty share: exit %d, stderr %q; want 2", extra, code, errOut)
+		}
 	}
 }
 
 func TestCmdTestShardRejectsBadValues(t *testing.T) {
 	dir := t.TempDir()
 	writeFlow(t, dir, "only.yaml", passingFlow)
-	for _, v := range []string{"3", "0/2", "3/2", "a/b", "1/0", "1/2/3"} {
+	for _, v := range []string{"", "3", "0/2", "3/2", "a/b", "1/0", "1/2/3"} {
 		var code int
 		_, errOut := capture(t, func() { code = cmdTest([]string{dir, "-p", "android", "--shard", v}) })
 		if code != 2 || !strings.HasPrefix(errOut, "--shard: ") {

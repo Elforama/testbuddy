@@ -1,7 +1,9 @@
 package workspace
 
 import (
+	"path/filepath"
 	"reflect"
+	"sort"
 	"testing"
 )
 
@@ -62,6 +64,35 @@ func TestShardRejectsBadNumbers(t *testing.T) {
 		p := mustBuild(t, []string{dir}, Options{})
 		if err := p.Shard(c[0], c[1]); err == nil {
 			t.Errorf("Shard(%d, %d): no error", c[0], c[1])
+		}
+	}
+}
+
+func TestShardIsTheSameWhateverOrderTheFilesAreGivenIn(t *testing.T) {
+	dir := writeTree(t, map[string]string{
+		"a.yaml": flowSrc(""), "B.yaml": flowSrc(""), "c_x.yaml": flowSrc(""), "c-x.yaml": flowSrc(""),
+	})
+	files := func(names ...string) []string {
+		var out []string
+		for _, n := range names {
+			out = append(out, filepath.Join(dir, n))
+		}
+		return out
+	}
+	share := func(paths []string, i int) []string {
+		p := mustBuild(t, paths, Options{})
+		if err := p.Shard(i, 2); err != nil {
+			t.Fatal(err)
+		}
+		got := rels(t, dir, p)
+		sort.Strings(got)
+		return got
+	}
+	one := files("a.yaml", "B.yaml", "c_x.yaml", "c-x.yaml")
+	other := files("c-x.yaml", "a.yaml", "c_x.yaml", "B.yaml")
+	for i := 1; i <= 2; i++ {
+		if a, b := share(one, i), share(other, i); !reflect.DeepEqual(a, b) {
+			t.Errorf("shard %d/2: %v from one order, %v from another", i, a, b)
 		}
 	}
 }

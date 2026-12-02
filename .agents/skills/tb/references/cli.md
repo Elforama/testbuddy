@@ -30,7 +30,7 @@ Not with `--device`, shards, a multi-device flow, or on CI (`CI` / `TB_CI` set).
 | `--include-tags a,b` / `--exclude-tags a,b` | Filter flows by `tags:`. |
 | `--shard-split N` | Spread flows over N devices (a work queue). |
 | `--shard-all N` | Run every flow on each of N devices. |
-| `--shard I/N` | CI: run only this machine's share of the flows, the Ith of N (e.g. `--shard 2/4` on the second of four machines). Each machine gets the same flow list and the same N; tags filter first, flows are split evenly in file order, and `executionOrder` flows stay together on one machine. A share with no flows passes. Combine with `--shard-split` to use several devices on each machine; give each machine its own `--output`. |
+| `--shard I/N` | CI: run only this machine's share of the flows, the Ith of N (e.g. `--shard 2/4` on the second of four machines). The split is fixed before the run, not a shared queue: machines do not talk to each other, and a slow share is not rebalanced. Every machine must be given the same flow arguments, tags and N, or shares overlap or miss flows. Tags filter first; flows are dealt in file order to the share with the fewest so far; `executionOrder` flows stay together on share 1 (so a long ordered group makes share 1 longer), and `continueOnFailure: false` stops only that share. A share with no flows (fewer flows than N) prints a note, writes an empty `--format` report and exits 0. Combine with `--shard-split` to use several devices on each machine; give each machine its own `--output`. |
 | `--format junit\|html\|html-detailed\|noop` | Report format. |
 | `--output FILE` | Report path (default `report.xml` / `report.html`). |
 | `--test-suite-name NAME` | JUnit suite name. |

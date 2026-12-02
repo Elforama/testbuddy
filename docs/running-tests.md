@@ -8,6 +8,7 @@ tb test flows/login.yaml -d emulator-5554   # a named device needs no -p
 tb test flows/ -p android -e PASSWORD=secret --include-tags smoke
 tb test flows/ -p android --format junit --output report.xml
 tb test flows/ -p android --shard-split 3 # three devices pull flows from one queue
+tb test flows/ -p android --shard 2/4     # CI: this machine runs the 2nd of 4 fixed shares
 tb test flows/ -p android --retries 1     # re-run a failed flow, on another device if one is free
 tb test flows/login.yaml -p android --from 12  # start at step 12, on the screen the device is on now
 tb test flows/ -p android --json          # machine-readable results
@@ -19,8 +20,15 @@ tb check --lint flows/                    # syntax, plus steps that run but brea
 
 Each flow goes to a device that has its app (a `url:` flow goes to Chrome).
 
+`--shard I/N` splits a suite across CI machines: run the same command on N machines, each
+with its own I, and each runs only its share. The split is fixed from the flow list before
+the run, not a shared queue, so every machine needs the same flow arguments, tags and N;
+flows in `executionOrder` stay together on share 1 (`continueOnFailure: false` stops only
+that share), and a share with no flows passes with an empty report. Give
+each machine its own `--output`.
+
 `tb test` takes the usual options (`-e`, `-p`, `--device`, `--config`, `--include-tags`,
-`--exclude-tags`, `--shard-split`, `--shard-all`, `--format`, `--output`,
+`--exclude-tags`, `--shard-split`, `--shard-all`, `--shard`, `--format`, `--output`,
 `--test-suite-name`, `--debug-output`, `--flatten-debug-output`). When a step fails it prints
 the screen as it was, with elements similar to what it looked for, and saves a screenshot,
 the screen listing and the hierarchy in the debug folder. Every flow also gets a `log.txt`

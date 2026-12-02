@@ -46,9 +46,10 @@ Runs flows (Maestro-compatible YAML; existing Maestro flows run unchanged). Opti
   --exclude-tags a,b         skip flows with any of these tags
   --shard-split N            spread flows over N devices (a work queue)
   --shard-all N              run every flow on each of N devices
-  --shard I/N                CI: run only this machine's share of the flows, the Ith of N
-                             (e.g. 2/4); every machine given the same flows and N gets a
-                             different share, with executionOrder flows kept together
+  --shard I/N                CI, one per machine: run only this machine's share of the flows,
+                             the Ith of N (e.g. 2/4). A fixed split, not a shared queue: every
+                             machine must get the same flows, tags and N. executionOrder flows
+                             stay together on share 1; a share with no flows passes
   --format junit|html|html-detailed|noop
   --output FILE              report path (default report.xml / report.html)
   --test-suite-name NAME     JUnit suite name
@@ -127,8 +128,8 @@ func cmdTest(argv []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	if v := a.str("shard"); v != "" {
-		i, n, err := parseShard(v)
+	if _, set := a.vals["shard"]; set {
+		i, n, err := parseShard(a.str("shard"))
 		if err == nil {
 			err = plan.Shard(i, n)
 		}
@@ -137,7 +138,12 @@ func cmdTest(argv []string) int {
 			return 2
 		}
 		if len(plan.Flows) == 0 {
-			fmt.Fprintf(os.Stderr, "shard %d/%d has no flows: there are fewer flows than shards\n", i, n)
+			if err := checkRunFlags(a); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 2
+			}
+			fmt.Fprintf(os.Stderr, "shard %d/%d got no flows: the other shards run them all\n", i, n)
+			writeReport(a, report.Suite{Name: suiteNameOf(a), Start: time.Now()})
 			if a.flag("json") {
 				fmt.Println(string(testJSON(nil, 0, 0)))
 			}
@@ -183,13 +189,29 @@ func startFrom(plan *workspace.Plan, n int) error {
 	return nil
 }
 
-func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
+func checkRunFlags(a *args) error {
 	if a.flag("annotate") && !a.flag("record") {
-		fmt.Fprintln(os.Stderr, "--annotate is for recordings: use it with --record")
-		return 2
+		return fmt.Errorf("--annotate is for recordings: use it with --record")
 	}
 	if a.str("events-port") != "" && !a.flag("annotate") {
-		fmt.Fprintln(os.Stderr, "--events-port is for annotated recordings: use it with --record --annotate")
+		return fmt.Errorf("--events-port is for annotated recordings: use it with --record --annotate")
+	}
+	if v := a.str("annotate"); v != "" {
+		if _, err := parseAnnotateStep(v); err != nil {
+			return fmt.Errorf("--annotate: %v", err)
+		}
+	}
+	if w := a.str("wait-for-device"); w != "" {
+		if _, err := parseWait(w); err != nil {
+			return fmt.Errorf("--wait-for-device: %v", err)
+		}
+	}
+	return nil
+}
+
+func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
+	if err := checkRunFlags(a); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
 	var annotateStep time.Duration
@@ -542,31 +564,11 @@ func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
 		}
 	}
 
-	suiteName := a.str("test-suite-name")
-	if suiteName == "" {
-		suiteName = "Test Suite"
-	}
 	var names []string
 	for _, d := range devs {
 		names = append(names, d.Name)
 	}
-	suite := report.Suite{Name: suiteName, Device: strings.Join(names, ", "), Flows: flows, Start: time.Now()}
-	switch strings.ToLower(strings.ReplaceAll(a.str("format"), "_", "-")) {
-	case "junit":
-		out := orDefault(a.str("output"), "report.xml")
-		data, err := report.JUnit([]report.Suite{suite})
-		if err == nil {
-			err = os.WriteFile(out, data, 0o644)
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "report:", err)
-		}
-	case "html", "html-detailed":
-		out := orDefault(a.str("output"), "report.html")
-		if err := os.WriteFile(out, report.HTMLIn([]report.Suite{suite}, strings.HasSuffix(strings.ToLower(a.str("format")), "detailed"), filepath.Dir(out)), 0o644); err != nil {
-			fmt.Fprintln(os.Stderr, "report:", err)
-		}
-	}
+	writeReport(a, report.Suite{Name: suiteNameOf(a), Device: strings.Join(names, ", "), Flows: flows, Start: time.Now()})
 
 	replaySteps, failedAt, failedDesc := 0, 0, ""
 	if replay && len(flows) == 1 {
@@ -588,6 +590,29 @@ func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
 		return 1
 	}
 	return 0
+}
+
+func suiteNameOf(a *args) string {
+	return orDefault(a.str("test-suite-name"), "Test Suite")
+}
+
+func writeReport(a *args, suite report.Suite) {
+	switch strings.ToLower(strings.ReplaceAll(a.str("format"), "_", "-")) {
+	case "junit":
+		out := orDefault(a.str("output"), "report.xml")
+		data, err := report.JUnit([]report.Suite{suite})
+		if err == nil {
+			err = os.WriteFile(out, data, 0o644)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "report:", err)
+		}
+	case "html", "html-detailed":
+		out := orDefault(a.str("output"), "report.html")
+		if err := os.WriteFile(out, report.HTMLIn([]report.Suite{suite}, strings.HasSuffix(strings.ToLower(a.str("format")), "detailed"), filepath.Dir(out)), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "report:", err)
+		}
+	}
 }
 
 func flowReport(r orchestrate.Result, dir, page string, videos []string) report.Flow {
@@ -636,6 +661,7 @@ func testJSON(flows []report.Flow, replaySteps, failedAt int) []byte {
 		Skipped int     `json:"skipped"`
 		Flows   []jflow `json:"flows"`
 	}
+	out.Flows = []jflow{}
 	for _, f := range flows {
 		switch {
 		case f.Status == "ERROR" || (replay && f.Status != "SUCCESS"):
