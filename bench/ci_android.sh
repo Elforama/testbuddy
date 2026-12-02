@@ -33,9 +33,9 @@ bin/tb test bench/flows/scenarios bench/flows/scripting.yaml bench/flows/device/
 if on_shard 1; then
     bin/tb test bench/flows/journey.yaml -p android --retries 1 --format junit --output build/e2e/android.xml --debug-output build/e2e/android || status=1
 fi
-if [ -n "${ANNOTATE_DIR:-}" ] && on_shard 1; then
+if [ -n "${ANNOTATE_DIR:-}" ] && on_shard 3; then
     bin/tb test bench/flows/journey.yaml -p android --record --annotate --debug-output "$ANNOTATE_DIR" ||
-        echo "::warning title=Annotated recording failed::the --annotate journey failed on Android ($ANNOTATE_DIR in the android-e2e artifact)"
+        echo "::warning title=Annotated recording failed::the --annotate journey failed on Android ($ANNOTATE_DIR in the android-e2e-3 artifact)"
 fi
 mkdir -p build/e2e/android-regressions
 if install_apk "$FLUTTER_BENCH_APK" dev.testbuddy.bench.flutter; then

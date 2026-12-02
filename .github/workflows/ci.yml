@@ -304,7 +304,7 @@ jobs:
               echo "warm-up took $(( $(date +%s) - start )) s"
               exit 0
             fi
-            echo "::warning title=iOS warm-up failed::attempt $attempt of 2 failed after $(( $(date +%s) - start )) s (trace: build/e2e/warmup-$attempt in the ios-e2e artifact)"
+            echo "::warning title=iOS warm-up failed::attempt $attempt of 2 failed after $(( $(date +%s) - start )) s (trace: build/e2e/warmup-$attempt in the ios-e2e-${{ matrix.shard }} artifact)"
           done
           echo "::warning title=iOS warm-up failed twice::running the suite anyway; its result decides the job"
       - name: Run the bench journey on the simulator
@@ -324,12 +324,12 @@ jobs:
       # The journey once more, recorded with captions and touches for the pull request
       # (the recordings job). Not timed, and a failure here only warns.
       - name: Record the journey with --annotate
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.shard == 1 }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.shard == 3 }}
         continue-on-error: true
         run: |
           command -v ffmpeg || brew install ffmpeg
           bin/tb test bench/flows/journey.yaml -p ios --device "$SIM_UDID" --keep-agents --record --annotate --debug-output build/e2e/annotated/ios ||
-            echo "::warning title=Annotated recording failed::the --annotate journey failed on iOS (build/e2e/annotated/ios in the ios-e2e artifact)"
+            echo "::warning title=Annotated recording failed::the --annotate journey failed on iOS (build/e2e/annotated/ios in the ios-e2e-3 artifact)"
       - name: Steps given more time for a simulator stall
         if: ${{ !cancelled() }}
         run: |
@@ -414,12 +414,12 @@ jobs:
       # The journey once more, recorded with captions and touches for the pull request
       # (the recordings job). Not timed, and a failure here only warns.
       - name: Record the journey with --annotate
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.shard == 1 }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.shard == 3 }}
         continue-on-error: true
         run: |
           command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           bin/tb test bench/flows/journey-web.yaml -p web --headless --record --annotate --debug-output build/e2e/annotated/web ||
-            echo "::warning title=Annotated recording failed::the --annotate journey failed on the web (build/e2e/annotated/web in the web-e2e artifact)"
+            echo "::warning title=Annotated recording failed::the --annotate journey failed on the web (build/e2e/annotated/web in the web-e2e-3 artifact)"
       # A flow that failed and was run once more (--retries 1) passes the job if its retry
       # passed, so each one is named here: a flaky flow or an intermittent regression shows.
       - name: Flows re-run after a failure
