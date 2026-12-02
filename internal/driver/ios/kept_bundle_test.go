@@ -79,13 +79,14 @@ func TestAFailedClearStateIsRepairedByTheNextLaunch(t *testing.T) {
 	failClearStateLeavingAppUninstalled(t, ts, bundle, installed)
 
 	ts.set("xcrun", restoringRules(bundle, installed))
+	before := len(ts.simctl())
 	d := &Driver{info: testInfo()}
 	d.LaunchApp(ctxT(t), app, driver.LaunchOpts{})
 	if _, err := os.Stat(installed); err != nil {
 		t.Errorf("the app was not put back before the launch (simctl %q)", ts.simctl())
 	}
 	var order []string
-	for _, c := range ts.simctl() {
+	for _, c := range ts.simctl()[before:] {
 		order = append(order, strings.Fields(c)[0])
 	}
 	if got := strings.Join(order, " "); !strings.Contains(got, "install") || strings.Index(got, "install") > strings.Index(got, "launch") {
@@ -114,4 +115,46 @@ func assertNoKeptCopy(t *testing.T) {
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("the kept copy at %s was not removed after the app was put back", dir)
 	}
+}
+
+func TestAKeptCopyWithoutItsInfoPlistIsDropped(t *testing.T) {
+	ts := stubTools(t)
+	dir, err := keptDir(testUDID, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(dir, "App.app"), 0o755)
+	ts.set("xcrun", []stubRule{
+		{match: app + " app", out: appGone, code: 2},
+		{match: "simctl launch", out: "stopped here", code: 1},
+	})
+	(&Driver{info: testInfo()}).LaunchApp(ctxT(t), app, driver.LaunchOpts{})
+	for _, c := range ts.simctl() {
+		if strings.HasPrefix(c, "install ") {
+			t.Errorf("installed a half-written copy: simctl %q", ts.simctl())
+		}
+	}
+	assertNoKeptCopy(t)
+}
+
+func TestFastClearStateAlsoPutsBackAFailedReinstall(t *testing.T) {
+	ts := stubTools(t)
+	bundle := makeBundle(t, ts.home)
+	installed := filepath.Join(t.TempDir(), "installed")
+	os.WriteFile(installed, nil, 0o644)
+	failClearStateLeavingAppUninstalled(t, ts, bundle, installed)
+
+	t.Setenv("TB_IOS_FAST_CLEARSTATE", "1")
+	data := filepath.Join(ts.home, "Library/Developer/CoreSimulator/Devices", testUDID, "data/Containers/Data/Application/APP-UUID")
+	os.MkdirAll(data, 0o755)
+	rules := restoringRules(bundle, installed)
+	rules = append([]stubRule{{match: app + " data", out: data + "\n"}}, rules...)
+	ts.set("xcrun", rules)
+	if err := (&Driver{info: testInfo()}).ClearState(ctxT(t), app); err != nil {
+		t.Fatalf("ClearState: %v (simctl %q)", err, ts.simctl())
+	}
+	if _, err := os.Stat(installed); err != nil {
+		t.Errorf("the app was not put back (simctl %q)", ts.simctl())
+	}
+	assertNoKeptCopy(t)
 }

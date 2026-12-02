@@ -328,6 +328,9 @@ func (d *Driver) clearState(ctx context.Context, appID string, resetTCC bool) (r
 		return false, err
 	}
 	if os.Getenv("TB_IOS_FAST_CLEARSTATE") == "1" {
+		if _, err := d.restoreKept(ctx, appID, true); err != nil {
+			return false, err
+		}
 		if err := d.emptyContainers(ctx, appID); err != nil {
 			return false, err
 		}
@@ -381,8 +384,7 @@ func (d *Driver) reinstall(ctx context.Context, appID string) error {
 			}
 			return
 		}
-		bundle = out
-		bundle = strings.TrimSpace(bundle)
+		bundle = strings.TrimSpace(out)
 		if !filepath.IsAbs(bundle) || !strings.HasSuffix(bundle, ".app") {
 			lookErr = fmt.Errorf("app %s: unexpected bundle path %q", appID, bundle)
 			return
@@ -438,7 +440,7 @@ func (d *Driver) reinstall(ctx context.Context, appID string) error {
 		select {
 		case <-done:
 		case <-time.After(reinstallNotice):
-			msg := fmt.Sprintf("ios: finishing clearState's reinstall of %s on %s before stopping (up to %s)", appID, d.info.Name, reinstallWait)
+			msg := fmt.Sprintf("ios: finishing clearState's reinstall of %s on %s before stopping (up to %s a step)", appID, d.info.Name, reinstallWait)
 			fmt.Fprintln(progressOut, "tb: "+msg)
 			d.note(msg)
 		}
@@ -705,7 +707,7 @@ func (d *Driver) simctlBounded(ctx context.Context, args ...string) (string, err
 
 func (d *Driver) installTwice(ctx context.Context, bundle string) error {
 	_, err := d.simctlBounded(ctx, "install", d.info.Serial, bundle)
-	if err != nil {
+	if err != nil && ctx.Err() == nil {
 		_, err = d.simctlBounded(ctx, "install", d.info.Serial, bundle)
 	}
 	return err
@@ -731,6 +733,10 @@ func (d *Driver) restoreKept(ctx context.Context, appID string, check bool) (boo
 		}
 	}
 	bundle := filepath.Join(dir, entries[0].Name())
+	if _, err := os.Stat(filepath.Join(bundle, "Info.plist")); err != nil {
+		os.RemoveAll(dir)
+		return false, nil
+	}
 	msg := fmt.Sprintf("ios: %s was left uninstalled by a failed clearState; installing it again from %s", appID, bundle)
 	fmt.Fprintln(progressOut, "tb: "+msg)
 	d.note(msg)
