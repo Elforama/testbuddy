@@ -94,8 +94,12 @@ jobs:
           TB_BROWSER_TESTS: "1"
         run: go test -v -run 'TestPageJS(InChrome|Rules|Actions|Animations|Dialogs)$|TestMockNetworkInChrome$|TestHanging(Subresource|SubresourceSameDocumentBack|Script)InChrome$|TestSlow(AppBundle|Font|Frame)InChrome$|TestFocusOnlyTapsInChrome$|TestFocusTap(LateUntracked|ClosedShadow)InChrome$|TestPage(VouchesForRest|DoesNotVouchForMovedBounds)InChrome$' ./internal/driver/web
 
-  android-e2e:
-    name: Android end-to-end
+  android-e2e-shard:
+    name: Android end-to-end ${{ matrix.shard }}/3
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -112,26 +116,50 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Restore the built Android apps
+        id: apps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/android-apps
+          key: android-apps-jdk21-flutter3.41.7-${{ hashFiles('agents/android/**', 'bench/android/**', 'bench/flutter/lib/**', 'bench/flutter/android/**', 'bench/flutter/pubspec.yaml', 'bench/flutter/pubspec.lock') }}
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build tb with this commit's Android agent
+        if: steps.apps-cache.outputs.cache-hit != 'true'
+      - name: Build the Android agent
+        if: steps.apps-cache.outputs.cache-hit != 'true'
         run: |
           (cd agents/android && ./gradlew assembleDebug)
-          cp agents/android/app/build/outputs/apk/debug/app-debug.apk internal/driver/android/assets/tb-agent.apk
-          go build -o bin/tb ./cmd/tb
+          mkdir -p build/android-apps
+          cp agents/android/app/build/outputs/apk/debug/app-debug.apk build/android-apps/tb-agent.apk
       - name: Build Buddy Bench (Android)
-        run: echo "BENCH_APK=$(bench/android/build.sh | tail -n 1)" >> "$GITHUB_ENV"
+        if: steps.apps-cache.outputs.cache-hit != 'true'
+        run: cp "$(bench/android/build.sh | tail -n 1)" build/android-apps/bench.apk
       - uses: subosito/flutter-action@v2
+        if: steps.apps-cache.outputs.cache-hit != 'true'
         with:
           flutter-version: '3.41.7'
           cache: true
       - name: Build Buddy Bench Flutter
+        if: steps.apps-cache.outputs.cache-hit != 'true'
         working-directory: bench/flutter
         run: |
           flutter build apk --debug --target-platform android-x64
-          echo "FLUTTER_BENCH_APK=$PWD/build/app/outputs/flutter-apk/app-debug.apk" >> "$GITHUB_ENV"
+          cp build/app/outputs/flutter-apk/app-debug.apk ../../build/android-apps/bench-flutter.apk
+      - name: Save the built Android apps
+        if: steps.apps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/android-apps
+          key: ${{ steps.apps-cache.outputs.cache-primary-key }}
+      - name: Build tb with this commit's Android agent
+        run: |
+          cp build/android-apps/tb-agent.apk internal/driver/android/assets/tb-agent.apk
+          go build -o bin/tb ./cmd/tb
+          echo "BENCH_APK=$PWD/build/android-apps/bench.apk" >> "$GITHUB_ENV"
+          echo "FLUTTER_BENCH_APK=$PWD/build/android-apps/bench-flutter.apk" >> "$GITHUB_ENV"
       # The emulator shares the runner with the native and Flutter builds. Free
       # the build JVMs before measuring device actions.
       - name: Stop build daemons before starting Android
+        if: steps.apps-cache.outputs.cache-hit != 'true'
         run: |
           (cd bench/flutter/android && ./gradlew --stop)
           (cd agents/android && ./gradlew --stop)
@@ -144,7 +172,17 @@ jobs:
       # The emulator's system image, before the emulator steps (which install it again only if
       # it is missing): its download can come back corrupt ("Error reading Zip content"), with a
       # warning and exit status 0, so a try counts only once the image is there.
+      - name: Locate the emulator's system image
+        id: sysimg
+        run: echo "dir=$ANDROID_HOME/system-images/android-${API_LEVEL}/google_apis/x86_64" >> "$GITHUB_OUTPUT"
+      - name: Restore the emulator's system image
+        id: sysimg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.sysimg.outputs.dir }}
+          key: sysimg-${{ env.API_LEVEL }}-google_apis-x86_64
       - name: Install the emulator's system image
+        if: steps.sysimg-cache.outputs.cache-hit != 'true'
         run: |
           pkg="system-images;android-${API_LEVEL};google_apis;x86_64"
           img="$ANDROID_HOME/system-images/android-${API_LEVEL}/google_apis/x86_64/system.img"
@@ -156,6 +194,12 @@ jobs:
             sleep 15
           done
           exit 1
+      - name: Save the emulator's system image
+        if: steps.sysimg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.sysimg.outputs.dir }}
+          key: ${{ steps.sysimg-cache.outputs.cache-primary-key }}
       # A booted emulator snapshot, saved once, so later runs skip the cold boot.
       - name: Emulator snapshot cache
         uses: actions/cache@v4
@@ -177,11 +221,6 @@ jobs:
           emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: echo "snapshot saved"
-      # The logged CI times of earlier runs (the bench-log branch; bench/ci_times.py).
-      - name: Fetch the CI benchmark log
-        run: |
-          mkdir -p build/bench-log
-          if git fetch --quiet --depth=1 origin bench-log; then git archive FETCH_HEAD | tar -x -C build/bench-log; fi
       # --annotate draws its captions and touches with ffmpeg (pull requests only).
       - name: Install ffmpeg
         if: github.event_name == 'pull_request'
@@ -191,6 +230,7 @@ jobs:
         env:
           # bench/ci_android.sh records the journey with --annotate here (pull requests only)
           ANNOTATE_DIR: ${{ github.event_name == 'pull_request' && 'build/e2e/annotated/android' || '' }}
+          SHARD: ${{ matrix.shard }}/3
         with:
           api-level: ${{ env.API_LEVEL }}
           target: google_apis
@@ -208,22 +248,20 @@ jobs:
           { find build/e2e -type d -name '*-retry-*' 2>/dev/null || true; } | sort | while read -r dir; do
             echo "::warning title=Flow re-run after a failure::$(basename "$dir") failed once and was run again; a pass on the retry counts ($dir in the artifact)"
           done
-      # Logs this run's times (the bench-log job commits them) and warns about regressions.
-      - name: Benchmark against recent logged runs
-        if: ${{ !cancelled() }}
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python3 bench/ci_times.py --platform android --history build/bench-log --out build/e2e/bench-log build/e2e/*.xml
       - name: Test report and debug files
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-e2e
+          name: android-e2e-${{ matrix.shard }}
           path: build/e2e/
           if-no-files-found: ignore
 
-  ios-e2e:
-    name: iOS end-to-end
+  ios-e2e-shard:
+    name: iOS end-to-end ${{ matrix.shard }}/3
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -255,6 +293,7 @@ jobs:
       # The iOS agent bundle built from this commit, for a release to commit into
       # internal/driver/ios/assets (it builds only on macOS).
       - name: Keep the built iOS agent
+        if: matrix.shard == 1
         uses: actions/upload-artifact@v4
         with:
           name: ios-agent
@@ -277,11 +316,6 @@ jobs:
           done
           bin/tb devices
           bin/tb devices | grep -q "$SIM_UDID"
-      # The logged CI times of earlier runs (the bench-log branch; bench/ci_times.py).
-      - name: Fetch the CI benchmark log
-        run: |
-          mkdir -p build/bench-log
-          if git fetch --quiet --depth=1 origin bench-log; then git archive FETCH_HEAD | tar -x -C build/bench-log; fi
       # The simulator's log while the flows run: the agent (its "tb:" lines) and testmanagerd,
       # which answers its screen reads, in full; the bench app's errors. For web content (the
       # Safari view, which runs in SafariViewService, and web views; issue #96): the errors of
@@ -310,10 +344,11 @@ jobs:
               echo "warm-up took $(( $(date +%s) - start )) s"
               exit 0
             fi
-            echo "::warning title=iOS warm-up failed::attempt $attempt of 2 failed after $(( $(date +%s) - start )) s (trace: build/e2e/warmup-$attempt in the ios-e2e artifact)"
+            echo "::warning title=iOS warm-up failed::attempt $attempt of 2 failed after $(( $(date +%s) - start )) s (trace: build/e2e/warmup-$attempt in the ios-e2e-${{ matrix.shard }} artifact)"
           done
           echo "::warning title=iOS warm-up failed twice::running the suite anyway; its result decides the job"
       - name: Run the bench journey on the simulator
+        if: matrix.shard == 1
         run: bin/tb test bench/flows/journey.yaml -p ios --device "$SIM_UDID" --keep-agents --retries 1 --format junit --output build/e2e/ios.xml --debug-output build/e2e/ios
       # Runs even when the journey failed, so one run reports every failing flow.
       - name: Run the scenario flows on the simulator
@@ -321,7 +356,7 @@ jobs:
         run: >-
           bin/tb test bench/flows/scenarios bench/flows/scripting.yaml bench/flows/device/ios/embedded-browser.yaml bench/flows/device/ios/nested-button.yaml
           bench/flows/device/accessibility-values.yaml bench/flows/device/controls-gestures.yaml bench/flows/device/navigation-deep-link.yaml
-          -p ios --device "$SIM_UDID" --retries 1 --format junit --output build/e2e/ios-scenarios.xml --debug-output build/e2e/ios-scenarios
+          -p ios --device "$SIM_UDID" --shard ${{ matrix.shard }}/3 --retries 1 --format junit --output build/e2e/ios-scenarios.xml --debug-output build/e2e/ios-scenarios
       # Issue #243: a step given more time for a simulator stall (CI mode) shows in the job's
       # warnings, so the allowance cannot quietly hide slowness (bench/checks/ios-no-stall-grace.sh
       # checks the same on a healthy simulator). A warning, not a failure: a starved runner's real
@@ -329,12 +364,12 @@ jobs:
       # The journey once more, recorded with captions and touches for the pull request
       # (the recordings job). Not timed, and a failure here only warns.
       - name: Record the journey with --annotate
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.shard == 3 }}
         continue-on-error: true
         run: |
           command -v ffmpeg || brew install ffmpeg
           bin/tb test bench/flows/journey.yaml -p ios --device "$SIM_UDID" --keep-agents --record --annotate --debug-output build/e2e/annotated/ios ||
-            echo "::warning title=Annotated recording failed::the --annotate journey failed on iOS (build/e2e/annotated/ios in the ios-e2e artifact)"
+            echo "::warning title=Annotated recording failed::the --annotate journey failed on iOS (build/e2e/annotated/ios in the ios-e2e-3 artifact)"
       - name: Steps given more time for a simulator stall
         if: ${{ !cancelled() }}
         run: |
@@ -362,12 +397,6 @@ jobs:
           { find build/e2e -type d -name '*-retry-*' 2>/dev/null || true; } | sort | while read -r dir; do
             echo "::warning title=Flow re-run after a failure::$(basename "$dir") failed once and was run again; a pass on the retry counts ($dir in the artifact)"
           done
-      # Logs this run's times (the bench-log job commits them) and warns about regressions.
-      - name: Benchmark against recent logged runs
-        if: ${{ !cancelled() }}
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python3 bench/ci_times.py --platform ios --history build/bench-log --out build/e2e/bench-log build/e2e/*.xml
       - name: Build logs
         if: failure()
         run: |
@@ -377,12 +406,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-e2e
+          name: ios-e2e-${{ matrix.shard }}
           path: build/e2e/
           if-no-files-found: ignore
 
-  web-e2e:
-    name: Web end-to-end
+  web-e2e-shard:
+    name: Web end-to-end ${{ matrix.shard }}/3
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -402,12 +435,8 @@ jobs:
           nohup bin/bench-web > build/e2e/bench-web.log 2>&1 &
           curl -fsS --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:7360/
           curl -fsS --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:7361/
-      # The logged CI times of earlier runs (the bench-log branch; bench/ci_times.py).
-      - name: Fetch the CI benchmark log
-        run: |
-          mkdir -p build/bench-log
-          if git fetch --quiet --depth=1 origin bench-log; then git archive FETCH_HEAD | tar -x -C build/bench-log; fi
       - name: Run the bench journey in headless Chrome
+        if: matrix.shard == 1
         run: bin/tb test bench/flows/journey-web.yaml -p web --headless --retries 1 --format junit --output build/e2e/web.xml --debug-output build/e2e/web
       # Runs even when the journey failed, so one run reports every failing flow.
       - name: Run the scenario flows in headless Chrome
@@ -416,21 +445,21 @@ jobs:
           bin/tb test bench/flows/scenarios bench/flows/scripting.yaml bench/flows/device/navigation-deep-link.yaml
           bench/flows/device/web/typing-formats.yaml
           -e BENCH=http://127.0.0.1:7360/ -e BENCH_NAVIGATION_URL=http://127.0.0.1:7360/#/navigation/level/3
-          -p web --headless --retries 1 --format junit --output build/e2e/web-scenarios.xml --debug-output build/e2e/web-scenarios
+          -p web --headless --shard ${{ matrix.shard }}/3 --retries 1 --format junit --output build/e2e/web-scenarios.xml --debug-output build/e2e/web-scenarios
       # Issue #421: in a session, a tap by a label that changed in place since the last look fails
       # within seconds, naming what took its place, instead of waiting the whole lookup time.
       - name: Check a session tap on a relabelled button
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bench/checks/relabel-tap.sh web http://127.0.0.1:7360/
       # The journey once more, recorded with captions and touches for the pull request
       # (the recordings job). Not timed, and a failure here only warns.
       - name: Record the journey with --annotate
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.shard == 3 }}
         continue-on-error: true
         run: |
           command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           bin/tb test bench/flows/journey-web.yaml -p web --headless --record --annotate --debug-output build/e2e/annotated/web ||
-            echo "::warning title=Annotated recording failed::the --annotate journey failed on the web (build/e2e/annotated/web in the web-e2e artifact)"
+            echo "::warning title=Annotated recording failed::the --annotate journey failed on the web (build/e2e/annotated/web in the web-e2e-3 artifact)"
       # A flow that failed and was run once more (--retries 1) passes the job if its retry
       # passed, so each one is named here: a flaky flow or an intermittent regression shows.
       - name: Flows re-run after a failure
@@ -439,17 +468,107 @@ jobs:
           { find build/e2e -type d -name '*-retry-*' 2>/dev/null || true; } | sort | while read -r dir; do
             echo "::warning title=Flow re-run after a failure::$(basename "$dir") failed once and was run again; a pass on the retry counts ($dir in the artifact)"
           done
-      # Logs this run's times (the bench-log job commits them) and warns about regressions.
-      - name: Benchmark against recent logged runs
-        if: ${{ !cancelled() }}
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python3 bench/ci_times.py --platform web --history build/bench-log --out build/e2e/bench-log build/e2e/*.xml
       - name: Test report and debug files
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: web-e2e
+          name: web-e2e-${{ matrix.shard }}
+          path: build/e2e/
+          if-no-files-found: ignore
+
+  android-e2e:
+    name: Android end-to-end
+    needs: android-e2e-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: android-e2e-*
+          path: build/shards
+      - name: Fetch the CI benchmark log
+        run: |
+          mkdir -p build/bench-log
+          if git fetch --quiet --depth=1 origin bench-log; then git archive FETCH_HEAD | tar -x -C build/bench-log; fi
+      - name: Benchmark against recent logged runs
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 bench/ci_times.py --platform android --history build/bench-log --out build/e2e/bench-log build/shards/*/*.xml
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.android-e2e-shard.result }}
+        run: |
+          if [ "$RESULT" != success ]; then echo "the Android shards ended with: $RESULT (see each shard's job)"; exit 1; fi
+      - name: Bench times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-e2e-times
+          path: build/e2e/
+          if-no-files-found: ignore
+
+  ios-e2e:
+    name: iOS end-to-end
+    needs: ios-e2e-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ios-e2e-*
+          path: build/shards
+      - name: Fetch the CI benchmark log
+        run: |
+          mkdir -p build/bench-log
+          if git fetch --quiet --depth=1 origin bench-log; then git archive FETCH_HEAD | tar -x -C build/bench-log; fi
+      - name: Benchmark against recent logged runs
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 bench/ci_times.py --platform ios --history build/bench-log --out build/e2e/bench-log build/shards/*/*.xml
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.ios-e2e-shard.result }}
+        run: |
+          if [ "$RESULT" != success ]; then echo "the iOS shards ended with: $RESULT (see each shard's job)"; exit 1; fi
+      - name: Bench times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-e2e-times
+          path: build/e2e/
+          if-no-files-found: ignore
+
+  web-e2e:
+    name: Web end-to-end
+    needs: web-e2e-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: web-e2e-*
+          path: build/shards
+      - name: Fetch the CI benchmark log
+        run: |
+          mkdir -p build/bench-log
+          if git fetch --quiet --depth=1 origin bench-log; then git archive FETCH_HEAD | tar -x -C build/bench-log; fi
+      - name: Benchmark against recent logged runs
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 bench/ci_times.py --platform web --history build/bench-log --out build/e2e/bench-log build/shards/*/*.xml
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.web-e2e-shard.result }}
+        run: |
+          if [ "$RESULT" != success ]; then echo "the Web shards ended with: $RESULT (see each shard's job)"; exit 1; fi
+      - name: Bench times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-e2e-times
           path: build/e2e/
           if-no-files-found: ignore
 
@@ -467,7 +586,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: "*-e2e"
+          pattern: "*-e2e-times"
           path: build/artifacts
       - name: Commit the times to the bench-log branch
         env:
@@ -517,7 +636,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: "*-e2e"
+          pattern: "*-e2e-[0-9]"
           path: build/artifacts
       - name: Install ffmpeg
         run: command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
