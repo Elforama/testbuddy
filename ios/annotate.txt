@@ -1,0 +1,2 @@
+recording.mp4 runs 1503 ms behind tb's clock (its start mark shows at 1.50 s): captions and touches moved to match
+drew 34 captions, 23 touches and 0 events on recording.mp4 in 70931 ms
