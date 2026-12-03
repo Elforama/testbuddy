@@ -76,6 +76,9 @@ func (d *Driver) LaunchApp(ctx context.Context, appID string, o driver.LaunchOpt
 		return err
 	}
 	justReset := false
+	if _, err := d.restoreKept(ctx, appID, true); err != nil {
+		return err
+	}
 	if o.ClearState {
 		var err error
 		if justReset, err = d.clearState(ctx, appID, false); err != nil {
@@ -325,6 +328,9 @@ func (d *Driver) clearState(ctx context.Context, appID string, resetTCC bool) (r
 		return false, err
 	}
 	if os.Getenv("TB_IOS_FAST_CLEARSTATE") == "1" {
+		if _, err := d.restoreKept(ctx, appID, true); err != nil {
+			return false, err
+		}
 		if err := d.emptyContainers(ctx, appID); err != nil {
 			return false, err
 		}
@@ -365,17 +371,29 @@ func (d *Driver) reinstall(ctx context.Context, appID string) error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		bundle, lookErr = d.simctl(ctx, "get_app_container", d.info.Serial, appID, "app")
+		var out string
+		out, lookErr = d.simctl(ctx, "get_app_container", d.info.Serial, appID, "app")
 		if lookErr != nil {
 			lookErr = fmt.Errorf("app %s is not installed: %w", appID, lookErr)
+			if notInstalled(out) {
+				if restored, err := d.restoreKept(ctx, appID, false); err != nil {
+					lookErr = err
+				} else if restored {
+					lookErr = nil
+				}
+			}
 			return
 		}
-		bundle = strings.TrimSpace(bundle)
+		bundle = strings.TrimSpace(out)
 		if !filepath.IsAbs(bundle) || !strings.HasSuffix(bundle, ".app") {
 			lookErr = fmt.Errorf("app %s: unexpected bundle path %q", appID, bundle)
 			return
 		}
-		if tmp, cpErr = os.MkdirTemp("", "tb-reinstall-"); cpErr != nil {
+		if tmp, cpErr = keptDir(d.info.Serial, appID); cpErr != nil {
+			return
+		}
+		os.RemoveAll(tmp)
+		if cpErr = os.MkdirAll(tmp, 0o755); cpErr != nil {
 			return
 		}
 		cp = filepath.Join(tmp, filepath.Base(bundle))
@@ -388,6 +406,9 @@ func (d *Driver) reinstall(ctx context.Context, appID string) error {
 	wg.Wait()
 	if lookErr != nil {
 		return lookErr
+	}
+	if bundle == "" {
+		return nil
 	}
 	if cpErr != nil {
 		if tmp != "" {
@@ -403,8 +424,6 @@ func (d *Driver) reinstall(ctx context.Context, appID string) error {
 		os.RemoveAll(tmp)
 		return err
 	}
-	pair, cancel := context.WithTimeout(context.WithoutCancel(ctx), reinstallWait)
-	defer cancel()
 	d.mu.Lock()
 	delete(d.locationSet, appID)
 	d.mu.Unlock()
@@ -421,14 +440,14 @@ func (d *Driver) reinstall(ctx context.Context, appID string) error {
 		select {
 		case <-done:
 		case <-time.After(reinstallNotice):
-			msg := fmt.Sprintf("ios: finishing clearState's reinstall of %s on %s before stopping (up to %s)", appID, d.info.Name, reinstallWait)
+			msg := fmt.Sprintf("ios: finishing clearState's reinstall of %s on %s before stopping (up to %s a step)", appID, d.info.Name, reinstallWait)
 			fmt.Fprintln(progressOut, "tb: "+msg)
 			d.note(msg)
 		}
 	}()
 	defer func() { close(done); notice.Wait() }()
-	if _, err := d.simctlOwnSession(pair, "uninstall", d.info.Serial, appID); err != nil {
-		probe, perr := d.simctlOwnSession(pair, "get_app_container", d.info.Serial, appID, "app")
+	if _, err := d.simctlBounded(ctx, "uninstall", d.info.Serial, appID); err != nil {
+		probe, perr := d.simctlBounded(ctx, "get_app_container", d.info.Serial, appID, "app")
 		switch {
 		case perr == nil:
 			os.RemoveAll(tmp)
@@ -437,12 +456,8 @@ func (d *Driver) reinstall(ctx context.Context, appID string) error {
 			return fmt.Errorf("uninstalling %s for clearState failed (its bundle is kept at %s): %w", appID, cp, err)
 		}
 	}
-	_, err := d.simctlOwnSession(pair, "install", d.info.Serial, cp)
-	if err != nil {
-		_, err = d.simctlOwnSession(pair, "install", d.info.Serial, cp)
-	}
-	if err != nil {
-		return fmt.Errorf("reinstalling %s for clearState failed (its bundle is kept at %s): %w", appID, cp, err)
+	if err := d.installTwice(ctx, cp); err != nil {
+		return fmt.Errorf("reinstalling %s for clearState failed (its bundle is kept at %s): %w; the next launch of the app installs it again", appID, cp, err)
 	}
 	os.RemoveAll(tmp)
 	if err := ctx.Err(); err != nil {
@@ -682,4 +697,60 @@ func (d *Driver) AppState(ctx context.Context, bundleID string) (int, error) {
 	}
 	m.Decode(&r)
 	return r.State, nil
+}
+
+func (d *Driver) simctlBounded(ctx context.Context, args ...string) (string, error) {
+	step, cancel := context.WithTimeout(context.WithoutCancel(ctx), reinstallWait)
+	defer cancel()
+	return d.simctlOwnSession(step, args...)
+}
+
+func (d *Driver) installTwice(ctx context.Context, bundle string) error {
+	_, err := d.simctlBounded(ctx, "install", d.info.Serial, bundle)
+	if err != nil && ctx.Err() == nil {
+		_, err = d.simctlBounded(ctx, "install", d.info.Serial, bundle)
+	}
+	return err
+}
+
+func (d *Driver) restoreKept(ctx context.Context, appID string, check bool) (bool, error) {
+	dir, err := keptDir(d.info.Serial, appID)
+	if err != nil {
+		return false, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || !strings.HasSuffix(entries[0].Name(), ".app") {
+		return false, nil
+	}
+	if check {
+		out, err := d.simctl(ctx, "get_app_container", d.info.Serial, appID, "app")
+		if err == nil {
+			os.RemoveAll(dir)
+			return false, nil
+		}
+		if !notInstalled(out) {
+			return false, nil
+		}
+	}
+	bundle := filepath.Join(dir, entries[0].Name())
+	if _, err := os.Stat(filepath.Join(bundle, "Info.plist")); err != nil {
+		os.RemoveAll(dir)
+		return false, nil
+	}
+	msg := fmt.Sprintf("ios: %s was left uninstalled by a failed clearState; installing it again from %s", appID, bundle)
+	fmt.Fprintln(progressOut, "tb: "+msg)
+	d.note(msg)
+	if err := d.installTwice(ctx, bundle); err != nil {
+		return false, fmt.Errorf("app %s is not installed, and installing it again from %s failed: %w", appID, bundle, err)
+	}
+	os.RemoveAll(dir)
+	return true, nil
+}
+
+func keptDir(udid, appID string) (string, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cache, "testbuddy", "ios-kept", udid, appID), nil
 }
