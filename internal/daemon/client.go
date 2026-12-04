@@ -48,7 +48,7 @@ func Connect() (*Client, error) {
 	if err := spawn(); err != nil {
 		return nil, err
 	}
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(10*time.Second + stopWait)
 	for {
 		c, err := net.Dial("unix", SocketPath())
 		if err == nil {
