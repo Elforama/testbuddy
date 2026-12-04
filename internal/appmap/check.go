@@ -48,7 +48,7 @@ func (r *CheckReport) Text() string {
 	}
 	fmt.Fprintf(&b, "%d edges ok, %d changed, %d failed, %d screens not reached\n", r.OK, r.Changed, r.Failed, r.Unreachable)
 	if r.Stopped != "" {
-		fmt.Fprintf(&b, "stopped early: %s; the screens after it were not checked\n", r.Stopped)
+		fmt.Fprintf(&b, "stopped early: %s; the edges after it were not checked\n", r.Stopped)
 	}
 	return b.String()
 }
@@ -77,6 +77,7 @@ func (c *Crawler) Check(ctx context.Context) *CheckReport {
 		lost := false
 		for _, e := range edges {
 			if ctx.Err() != nil {
+				rep.Stopped = "stopped"
 				break
 			}
 			want := m.Screen(e.To)
@@ -150,6 +151,9 @@ func (c *Crawler) Check(ctx context.Context) *CheckReport {
 			}
 			rep.Lines = append(rep.Lines, line)
 		}
+	}
+	if ctx.Err() != nil && rep.Stopped == "" {
+		rep.Stopped = "stopped"
 	}
 	return rep
 }

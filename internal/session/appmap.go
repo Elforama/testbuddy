@@ -258,14 +258,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		}
 		return daemon.Response{OK: true, Text: fmt.Sprintf("on %s %q\n", target.ID, target.Names.Display)}
 	case "check":
-		c := appmap.NewCrawler(m, dev, opt)
-		rep := c.Check(ctx)
-		resp := daemon.Response{OK: rep.Passed(), Text: rep.Text()}
-		if !rep.Passed() {
-			resp.Exit = 1
-		}
-		resp.JSON, _ = json.Marshal(rep)
-		return resp
+		return checkAnswer(appmap.NewCrawler(m, dev, opt).Check(ctx))
 	}
 
 	kept := ""
@@ -362,6 +355,15 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 			Summary []screenBrief `json:"summary"`
 		}{path, c.Stopped(), len(m.Screens), len(m.Edges), m.Stats, briefs(m)})
 	}
+	return resp
+}
+
+func checkAnswer(rep *appmap.CheckReport) daemon.Response {
+	resp := daemon.Response{OK: rep.Passed(), Text: rep.Text()}
+	if !rep.Passed() {
+		resp.Exit = 1
+	}
+	resp.JSON, _ = json.Marshal(rep)
 	return resp
 }
 
