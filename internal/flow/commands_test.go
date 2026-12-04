@@ -373,7 +373,7 @@ func TestInputText(t *testing.T) {
 		{"- inputText: \"\"\n", ""},
 		{"- inputText: ${USER}\n", "${USER}"},
 		{"- inputText: {text: abc, label: Type}\n", "abc"},
-		{"- inputText: {text: abc, optional: true, whatever: 1}\n", "abc"},
+		{"- inputText: {text: abc, optional: true}\n", "abc"},
 	} {
 		c := step(t, tc.body)
 		if c.Text != tc.want || !c.LabelRaw {
@@ -383,7 +383,10 @@ func TestInputText(t *testing.T) {
 	if c := step(t, "- inputText: {text: abc, label: Type}\n"); c.Label != "Type" {
 		t.Errorf("label: %q", c.Label)
 	}
-	runErrCases(t, hdr, []errCase{{"list", "- inputText: [a]\n", "inputText takes a text", 3}})
+	runErrCases(t, hdr, []errCase{
+		{"list", "- inputText: [a]\n", "inputText takes a text", 3},
+		{"unknown key", "- inputText: {text: abc, optional: true, whatever: 1}\n", `"whatever" is not an option of inputText`, 3},
+	})
 }
 
 func TestInputRandom(t *testing.T) {
