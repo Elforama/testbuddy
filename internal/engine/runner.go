@@ -327,6 +327,9 @@ type StepResult struct {
 }
 
 func (r *Runner) RunFlow(ctx context.Context, f *flow.Flow) (res FlowResult) {
+	outerJSCtx := r.jsCtx
+	r.jsCtx = ctx
+	defer func() { r.jsCtx = outerJSCtx }()
 	start := time.Now()
 	r.flowBegan = start
 	res = FlowResult{Name: f.Name(), File: f.Path}
