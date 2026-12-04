@@ -46,8 +46,9 @@ type Map struct {
 	Edges    []*Edge   `json:"edges"`
 	Stats    Stats     `json:"stats"`
 
-	df   map[string]int
-	Hide *strings.Replacer `json:"-"`
+	df      map[string]int
+	Hide    *strings.Replacer `json:"-"`
+	Secrets map[string]string `json:"-"`
 }
 
 type Stats struct {
@@ -183,8 +184,8 @@ func (m *Map) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	if m.Hide != nil {
-		data = hideInStrings(data, m.Hide)
+	if m.hidesSecrets() {
+		data = hideInStrings(data, m.hideText)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -209,13 +210,13 @@ func (m *Map) Save(path string) error {
 
 var jsonString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 
-func hideInStrings(data []byte, hide *strings.Replacer) []byte {
+func hideInStrings(data []byte, hide func(string) string) []byte {
 	return jsonString.ReplaceAllFunc(data, func(lit []byte) []byte {
 		var text string
 		if json.Unmarshal(lit, &text) != nil {
 			return lit
 		}
-		hidden := hide.Replace(text)
+		hidden := hide(text)
 		if hidden == text {
 			return lit
 		}

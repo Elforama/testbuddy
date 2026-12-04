@@ -237,6 +237,9 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 		opt.Progress = func(line string) { send(daemon.Response{OK: true, Text: line + "\n"}) }
 	}
 
+	if m != nil {
+		d.hideSecretsIn(m)
+	}
 	switch a.Mode {
 	case "where":
 		l, err := dev.Read(ctx)
@@ -304,7 +307,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 			}
 		}
 	}
-	m.Hide = replacer(d.secretNames())
+	d.hideSecretsIn(m)
 	saved := false
 	keep := func(m *appmap.Map) {
 		onDisk := map[string]bool{}

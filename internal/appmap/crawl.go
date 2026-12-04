@@ -102,7 +102,7 @@ func NewCrawler(m *Map, dev Device, opt Options) *Crawler {
 			}
 		}
 	}
-	return &Crawler{Map: m, Dev: dev, Opt: opt}
+	return &Crawler{Map: m, Dev: hidingDevice{Device: dev, m: m}, Opt: opt}
 }
 
 func (c *Crawler) say(format string, args ...any) {
