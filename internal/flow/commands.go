@@ -77,6 +77,9 @@ func (p *parser) command(name string, v *yaml.Node, at *yaml.Node) (*Command, er
 			if err := m.commandOptions(c); err != nil {
 				return nil, err
 			}
+			if err := m.strict(name); err != nil {
+				return nil, err
+			}
 		} else {
 			return nil, p.errf(v, "assertTrue takes a condition")
 		}
@@ -113,7 +116,12 @@ func (p *parser) command(name string, v *yaml.Node, at *yaml.Node) (*Command, er
 			c.Text = v.Value
 		} else if isMap {
 			c.Text = m.str("text")
-			c.Label = m.str("label")
+			if err := m.commandOptions(c); err != nil {
+				return nil, err
+			}
+			if err := m.strict(name); err != nil {
+				return nil, err
+			}
 		} else {
 			return nil, p.errf(v, "inputText takes a text")
 		}
@@ -323,7 +331,12 @@ func (p *parser) command(name string, v *yaml.Node, at *yaml.Node) (*Command, er
 			c.Text = v.Value
 		} else if isMap {
 			c.Text = m.str("script")
-			c.Label = m.str("label")
+			if err := m.commandOptions(c); err != nil {
+				return nil, err
+			}
+			if err := m.strict(name); err != nil {
+				return nil, err
+			}
 		}
 
 	case "repeat":
@@ -442,6 +455,9 @@ func (p *parser) command(name string, v *yaml.Node, at *yaml.Node) (*Command, er
 			c.Text = m.str("orientation")
 			c.Label = m.str("label")
 			c.Optional = m.str("optional") == "true"
+			if err := m.strict(name); err != nil {
+				return nil, err
+			}
 		}
 		if !strings.Contains(c.Text, "${") && normalizeOrientation(c.Text) == "" {
 			return nil, p.errf(v, "orientation must be PORTRAIT, LANDSCAPE_LEFT, LANDSCAPE_RIGHT or UPSIDE_DOWN")
@@ -479,6 +495,9 @@ func (p *parser) command(name string, v *yaml.Node, at *yaml.Node) (*Command, er
 			val = m.str("value")
 			c.Label = m.str("label")
 			c.Optional = m.str("optional") == "true"
+			if err := m.strict(name); err != nil {
+				return nil, err
+			}
 		}
 		switch val {
 		case "enabled":
@@ -499,6 +518,9 @@ func (p *parser) command(name string, v *yaml.Node, at *yaml.Node) (*Command, er
 			}
 			c.Text = m.str("assertion") + m.str("query")
 			c.OutputVariable = m.str("outputVariable")
+			if err := m.strict(name); err != nil {
+				return nil, err
+			}
 		}
 
 	case "action":
