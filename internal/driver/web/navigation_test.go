@@ -215,18 +215,16 @@ func sortStrings(s []string) {
 
 func TestSetPermissionsFallbacks(t *testing.T) {
 	page, browser := newFakeCDP(t), newFakeCDP(t)
-	browser.on("Browser.grantPermissions", func(m cdpMsg) any {
-		if len(m.params()["permissions"].([]any)) > 1 {
-			return errReply{cdpError{Message: "Unknown permission type"}}
-		}
-		return map[string]any{}
-	})
+	chrome := newChromePermissions(browser, "clipboardSanitizedWrite")
 	d := newWebDriver(t, page, browser)
 	if err := d.SetPermissions(ctxT(t), "https://a.example/", map[string]string{"clipboard": "allow", "camera": "allow"}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(browser.calls("Browser.grantPermissions")); n != 4 {
-		t.Errorf("%d grant calls, want 1 + 3 one by one", n)
+	if n := len(browser.calls("Browser.grantPermissions")); n != 5 {
+		t.Errorf("%d grant calls, want 1 + 3 one by one + 1 final", n)
+	}
+	if got := chrome.grantedFor("https://a.example"); !reflect.DeepEqual(got, []string{"clipboardReadWrite", "videoCapture"}) {
+		t.Errorf("granted %v", got)
 	}
 	browser.on("Browser.resetPermissions", func(cdpMsg) any { return errReply{cdpError{Message: "x"}} })
 	if err := d.SetPermissions(ctxT(t), "https://a.example/", nil); err == nil {

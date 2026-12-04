@@ -153,6 +153,8 @@ var webPermissions = map[string][]string{
 	"sensors": {"sensors"}, "midi": {"midi"},
 }
 
+var grantsOnWeb = map[string]bool{"allow": true, "always": true, "inuse": true, "whileinuse": true}
+
 func webGrants(perms map[string]string) []string {
 	values := map[string]string{}
 	for name, v := range perms {
@@ -170,7 +172,7 @@ func webGrants(perms map[string]string) []string {
 	}
 	names := make([]string, 0, len(values))
 	for name, v := range values {
-		if v == "allow" {
+		if grantsOnWeb[v] {
 			names = append(names, name)
 		}
 	}
@@ -194,12 +196,29 @@ func (d *Driver) SetPermissions(ctx context.Context, appID string, perms map[str
 	if len(grant) == 0 {
 		return nil
 	}
-	if err := d.browser.call(ctx, "Browser.grantPermissions", map[string]any{"origin": o, "permissions": grant}, nil); err != nil {
-		for _, p := range grant {
-			d.browser.call(ctx, "Browser.grantPermissions", map[string]any{"origin": o, "permissions": []string{p}}, nil)
+	err := d.grantPermissions(ctx, o, grant)
+	if err == nil {
+		return nil
+	}
+	supported := d.supportedPermissions(ctx, o, grant)
+	if len(supported) == 0 {
+		return fmt.Errorf("grant permissions %v: %w", grant, err)
+	}
+	return d.grantPermissions(ctx, o, supported)
+}
+
+func (d *Driver) grantPermissions(ctx context.Context, origin string, permissions []string) error {
+	return d.browser.call(ctx, "Browser.grantPermissions", map[string]any{"origin": origin, "permissions": permissions}, nil)
+}
+
+func (d *Driver) supportedPermissions(ctx context.Context, origin string, permissions []string) []string {
+	var supported []string
+	for _, p := range permissions {
+		if d.grantPermissions(ctx, origin, []string{p}) == nil {
+			supported = append(supported, p)
 		}
 	}
-	return nil
+	return supported
 }
 
 func (d *Driver) Foreground(ctx context.Context) (string, error) {
