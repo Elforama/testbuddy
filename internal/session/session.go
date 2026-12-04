@@ -176,6 +176,7 @@ type Service struct {
 	names    map[string]string
 	closing  map[string]*Dev
 	dropped  map[string]*Dev
+	opening  map[string]chan struct{}
 	stopping bool
 	closed   map[string]string
 	mapping  map[string]bool
@@ -185,7 +186,7 @@ type Service struct {
 
 func New() *Service {
 	return &Service{devs: map[string]*Dev{}, names: map[string]string{}, closing: map[string]*Dev{},
-		dropped: map[string]*Dev{}, closed: map[string]string{}, mapping: map[string]bool{}, openDrv: connect.Open}
+		dropped: map[string]*Dev{}, opening: map[string]chan struct{}{}, closed: map[string]string{}, mapping: map[string]bool{}, openDrv: connect.Open}
 }
 
 func (s *Service) Register(srv *daemon.Server) {
@@ -437,6 +438,20 @@ func (s *Service) connect(ctx context.Context, info device.Info, name, owner str
 		s.mu.Unlock()
 		return d, nil
 	}
+	if info.Platform == device.Web {
+		if opening := s.opening[info.Serial]; opening != nil {
+			s.mu.Unlock()
+			select {
+			case <-opening:
+				return s.connect(ctx, info, name, owner)
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		opened := make(chan struct{})
+		s.opening[info.Serial] = opened
+		defer s.doneOpening(info.Serial, opened)
+	}
 	s.mu.Unlock()
 	var lock *devlock.Lock
 	if info.Platform != device.Web {
@@ -509,6 +524,15 @@ func (s *Service) connect(ctx context.Context, info device.Info, name, owner str
 		s.mu.Unlock()
 	}()
 	return d, nil
+}
+
+func (s *Service) doneOpening(serial string, opened chan struct{}) {
+	s.mu.Lock()
+	if s.opening[serial] == opened {
+		delete(s.opening, serial)
+	}
+	s.mu.Unlock()
+	close(opened)
 }
 
 func decode[T any](req daemon.Request) (T, error) {
