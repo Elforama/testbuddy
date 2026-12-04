@@ -798,8 +798,8 @@ func TestIssue485SetsAsideATickerWithASlowLoop(t *testing.T) {
 				t.Run(fmt.Sprintf("pulse %v, every %s, from %s", pulse, period, start), func(t *testing.T) {
 					t.Parallel()
 					got, how := feedWait(15*time.Second, tickerScreen(start, period, 2, pulse))
-					if got > period+1500*time.Millisecond || !strings.Contains(how, "with a loop set aside at x ") {
-						t.Errorf("a ticker looping every %s: waited %s (%s), want it set aside as a loop after about one turn", period, got, how)
+					if got > 12*time.Second || !strings.Contains(how, "with a loop set aside at x ") {
+						t.Errorf("a ticker looping every %s: waited %s (%s), want it set aside as a loop before 12 s", period, got, how)
 					}
 				})
 			}
@@ -814,5 +814,42 @@ func TestIssue485TickerThatNeverRepeatsIsWaitedFor(t *testing.T) {
 		if got < 15*time.Second {
 			t.Errorf("a ticker that never repeats (pulse %v): waited %s (%s), want the 15 s timeout", pulse, got, how)
 		}
+	}
+}
+
+func lookAlikeRow(row, r, x, vary int) color.RGBA {
+	switch {
+	case r < 2:
+		return grayRGBA(220)
+	case x > 40 && x < 140 && r > 20 && r < 120:
+		return color.RGBA{60, 120, 200, 255}
+	case x > 180 && r > 30 && r < 60 && x < 700+int(hash32(row)%uint32(vary)):
+		return grayRGBA(30)
+	case x > 180 && r > 80 && r < 100 && x < 500+int(hash32(row, 7)%uint32(vary)):
+		return grayRGBA(130)
+	}
+	return grayRGBA(255)
+}
+
+func TestIssue485ScrollingFeedOfLookAlikeRowsIsWaitedFor(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ vary, speed, rowH int }{
+		{100, 100, 180}, {100, 40, 140}, {100, 40, 180}, {100, 400, 180},
+		{300, 100, 180}, {300, 40, 140}, {300, 40, 180}, {300, 400, 180}, {300, 70, 180},
+		{600, 100, 140}, {600, 100, 180}, {600, 150, 180}, {600, 40, 140}, {600, 40, 180},
+		{600, 400, 140}, {600, 400, 180}, {600, 70, 140}, {600, 70, 180},
+	} {
+		t.Run(fmt.Sprintf("titles up to %d px apart, %d px/s, rows of %d px", c.vary, c.speed, c.rowH), func(t *testing.T) {
+			t.Parallel()
+			for _, moveFor := range []time.Duration{5 * time.Second, 7 * time.Second} {
+				got, how := feedWait(15*time.Second, feedScreen(func(at time.Duration, x, y int) (color.RGBA, bool) {
+					off := int(min(at, moveFor).Milliseconds() * int64(c.speed) / 1000)
+					return lookAlikeRow((y+off)/c.rowH, (y+off)%c.rowH, x, c.vary), true
+				}))
+				if got < moveFor {
+					t.Errorf("a feed scrolling for %s: waited %s (%s), want the end of the scroll", moveFor, got, how)
+				}
+			}
+		})
 	}
 }

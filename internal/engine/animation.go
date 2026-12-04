@@ -24,6 +24,7 @@ const (
 	loopShiftAfter     = 3500 * time.Millisecond
 	loopShift          = 3
 	loopSparse         = 32
+	loopLagSlack       = 200 * time.Millisecond
 	loopMismatch       = 0.05
 	loopRest           = 2 * time.Second
 	noteAfter          = time.Second
@@ -111,7 +112,7 @@ func waitForAnimationNoting(ctx context.Context, d driver.Driver, timeout time.D
 			recent = recent[1:]
 		}
 		if n := len(recent); n > 1 {
-			loops.observe(recent[0], f, now, now.Sub(recent[n-2].at))
+			loops.observe(recent[0], recent[n-1], now.Sub(recent[n-2].at))
 		}
 		loops.remember(recent[len(recent)-1])
 		if span := stillSpan(recent, ciMode); loops.still(recent, span) {
@@ -281,6 +282,10 @@ type loopTracker struct {
 	loopFrom []time.Time
 	history  []sample
 	pix      []int32
+	lag      []time.Duration
+	lagSince []time.Time
+	lagSeen  []time.Time
+	slow     []bool
 }
 
 func newLoopTracker(w, h int) *loopTracker {
@@ -290,7 +295,8 @@ func newLoopTracker(w, h int) *loopTracker {
 	l := &loopTracker{w: w, cols: cols, size: size, cellOf: make([]int32, w*h), pixOf: make([][]int32, n),
 		since: make([]time.Time, n), last: make([]time.Time, n), changed: make([]bool, n),
 		mask: make([]bool, n), seen: make([]bool, n), returns: make([]int, n),
-		returned: make([]time.Time, n), loopFrom: make([]time.Time, n)}
+		returned: make([]time.Time, n), loopFrom: make([]time.Time, n),
+		lag: make([]time.Duration, n), lagSince: make([]time.Time, n), lagSeen: make([]time.Time, n), slow: make([]bool, n)}
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			c := int32(y/size*cols + x/size)
@@ -311,8 +317,8 @@ func (l *loopTracker) remember(s sample) {
 
 func (l *loopTracker) proven(i int) bool { return l.returns[i] >= loopReturns }
 
-func (l *loopTracker) observe(from sample, after frame, now time.Time, interval time.Duration) {
-	before := from.frame
+func (l *loopTracker) observe(from, newest sample, interval time.Duration) {
+	before, after, now := from.frame, newest.frame, newest.at
 	clear(l.changed)
 	for p, cell := range l.cellOf {
 		if !l.changed[cell] && pixelChanged(before.rgb[p*3:], after.rgb[p*3:]) {
@@ -326,15 +332,16 @@ func (l *loopTracker) observe(from sample, after frame, now time.Time, interval 
 			continue
 		}
 		part = l.partFrom(i, part[:0])
-		back, ok := l.cameBack(part, after, from.asked)
+		back, ok, slow := l.cameBack(part, after, from.asked, newest.asked)
 		for _, c := range part {
 			switch {
 			case !ok:
 				if l.proven(int(c)) {
 					l.since[c] = now
 				}
-				l.returns[c], l.loopFrom[c] = 0, time.Time{}
+				l.returns[c], l.loopFrom[c], l.slow[c] = 0, time.Time{}, false
 			case now.Sub(l.returned[c]) >= loopPeriodMin || l.returns[c] == 0:
+				l.slow[c] = slow
 				if l.returns[c] == 0 || back.Before(l.loopFrom[c]) {
 					l.loopFrom[c] = back
 				}
@@ -382,7 +389,7 @@ func (l *loopTracker) partFrom(i int, part []int32) []int32 {
 	return part
 }
 
-func (l *loopTracker) cameBack(part []int32, f frame, limit time.Time) (time.Time, bool) {
+func (l *loopTracker) cameBack(part []int32, f frame, limit, asked time.Time) (back time.Time, ok, slow bool) {
 	n := 0
 	for _, c := range part {
 		n += len(l.pixOf[c])
@@ -397,10 +404,36 @@ func (l *loopTracker) cameBack(part []int32, f frame, limit time.Time) (time.Tim
 		if !h.asked.Before(limit) || h.frame.w != f.w || h.frame.h != f.h {
 			continue
 		}
-		if limit.Sub(h.asked) < loopShiftAfter {
-			if l.matches(h.frame, f, 0, 0, 1, allowed) {
-				return h.asked, true
-			}
+		if asked.Sub(h.asked) > loopShiftAfter {
+			break
+		}
+		if l.matches(h.frame, f, 0, 0, 1, allowed) {
+			return h.asked, true, false
+		}
+	}
+	if float64(len(part)) > maxLoopArea*float64(len(l.mask)) {
+		return time.Time{}, false, false
+	}
+	lag, lagSince := l.partLag(part, asked)
+	if lag > 0 {
+		if back, ok := l.cameBackAfter(f, limit, asked, lag, allowed); ok {
+			l.setLag(part, asked.Sub(back), lagSince, asked)
+			return back, asked.Sub(lagSince) >= lag/2, true
+		}
+	}
+	if back, ok := l.cameBackAfter(f, limit, asked, 0, allowed); ok {
+		l.setLag(part, asked.Sub(back), asked, asked)
+	}
+	return time.Time{}, false, false
+}
+
+func (l *loopTracker) cameBackAfter(f frame, limit, asked time.Time, lag time.Duration, allowed int) (time.Time, bool) {
+	for k := len(l.history) - 1; k >= 0; k-- {
+		h := l.history[k]
+		if !h.asked.Before(limit) || asked.Sub(h.asked) <= loopShiftAfter || h.frame.w != f.w || h.frame.h != f.h {
+			continue
+		}
+		if off := asked.Sub(h.asked) - lag; lag > 0 && (off > loopLagSlack || off < -loopLagSlack) {
 			continue
 		}
 		for _, d := range loopShifts {
@@ -410,6 +443,21 @@ func (l *loopTracker) cameBack(part []int32, f frame, limit time.Time) (time.Tim
 		}
 	}
 	return time.Time{}, false
+}
+
+func (l *loopTracker) partLag(part []int32, asked time.Time) (lag time.Duration, since time.Time) {
+	for _, c := range part {
+		if l.lag[c] > 0 && asked.Sub(l.lagSeen[c]) <= loopRest && (lag == 0 || l.lagSince[c].Before(since)) {
+			lag, since = l.lag[c], l.lagSince[c]
+		}
+	}
+	return lag, since
+}
+
+func (l *loopTracker) setLag(part []int32, lag time.Duration, since, asked time.Time) {
+	for _, c := range part {
+		l.lag[c], l.lagSince[c], l.lagSeen[c] = lag, since, asked
+	}
 }
 
 var loopShifts = func() [][2]int {
@@ -454,7 +502,7 @@ func (l *loopTracker) loopMask(from time.Time) []bool {
 		l.mask[i] = !l.last[i].IsZero() && !l.last[i].Before(from) && l.last[i].Sub(l.since[i]) >= loopAfter
 		switch {
 		case !l.mask[i]:
-		case l.proven(i):
+		case l.proven(i) && !l.slow[i]:
 			proven++
 		default:
 			other++
@@ -462,7 +510,7 @@ func (l *loopTracker) loopMask(from time.Time) []bool {
 	}
 	if float64(other) > maxLoopArea*float64(len(l.mask)) {
 		for i := range l.mask {
-			l.mask[i] = l.mask[i] && l.proven(i)
+			l.mask[i] = l.mask[i] && l.proven(i) && !l.slow[i]
 		}
 		other = 0
 	}
