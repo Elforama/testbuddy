@@ -41,6 +41,9 @@ func (d *Driver) emulate(ctx context.Context, change func(e *emulation) cdpStep)
 			others = append(others, t.session)
 		}
 	}
+	for session := range d.frames {
+		others = append(others, session)
+	}
 	d.mu.Unlock()
 	reply := d.page.send(ctx, cur, step.m, step.p)
 	for _, session := range others {

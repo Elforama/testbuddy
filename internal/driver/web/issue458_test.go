@@ -2,6 +2,7 @@ package web
 
 import (
 	"testing"
+	"time"
 )
 
 func lastEmulation(page *fakeCDP, session, method string) map[string]any {
@@ -100,4 +101,47 @@ func TestIssue458EmulationReachesTabSwitchedBackTo(t *testing.T) {
 	detachTab(d, "S1", "T1")
 	driving(t, d, "S0")
 	checkEmulation(t, page, "S0", false, 51.5007, -0.1246, "light")
+}
+
+func TestIssue458EmulationReachesOOPIF(t *testing.T) {
+	d, page := tabsDriver(t)
+	ctx := ctxT(t)
+	if err := d.SetAirplaneMode(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetLocation(ctx, 48.8584, 2.2945); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetDarkMode(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	d.onTabEvent("Target.attachedToTarget", raw(map[string]any{"sessionId": "F1", "waitingForDebugger": true,
+		"targetInfo": map[string]any{"targetId": "TF1", "type": "iframe", "url": "https://pay.example.net/card"}}), "S0", "S0")
+	eventually(t, "the frame's setup", func() bool {
+		for _, m := range page.calls("Runtime.evaluate") {
+			if m.SessionID == "F1" {
+				return true
+			}
+		}
+		return false
+	})
+	checkEmulation(t, page, "F1", true, 48.8584, 2.2945, "dark")
+	if got := emulatedBeforeResume(page, "F1"); len(got) != 3 {
+		t.Errorf("the iframe resumed before its emulation was set: emulation before Runtime.runIfWaitingForDebugger %v; sent %v", got, sent(page, "F1"))
+	}
+	if err := d.ToggleAirplaneMode(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetLocation(ctx, 51.5007, -0.1246); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetDarkMode(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if colorScheme(lastEmulation(page, "F1", "Emulation.setEmulatedMedia")) == "light" {
+			break
+		}
+	}
+	checkEmulation(t, page, "F1", false, 51.5007, -0.1246, "light")
 }
