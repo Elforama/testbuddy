@@ -76,6 +76,38 @@ func TestIssue481ALoadedMapKnowsScreensThatShowASecret(t *testing.T) {
 	}
 }
 
+func TestIssue481ALookAlikeOfADigitSecretStaysAsItIs(t *testing.T) {
+	f := shop()
+	f.screen("account", title("Account"), button("back", "Back"), title("Support +1 800 222 3333"))
+	secrets := func(m *Map) {
+		m.Secrets = map[string]string{"+1 555 123 4567": "${PHONE}"}
+		m.Hide = strings.NewReplacer("+1 555 123 4567", "${PHONE}")
+	}
+	m := New(fakePkg, "android", []string{"launchApp"})
+	secrets(m)
+	resume(t, f, m, Options{Back: true})
+	path := filepath.Join(t.TempDir(), "map.json")
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets(loaded)
+	f.at, f.stack = "home", nil
+	if rep := checker(loaded, f).Check(context.Background()); !rep.Passed() {
+		t.Errorf("check of the saved map fails on the same app:\n%s", rep.Text())
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "Text:Support +0 0 0 0") || strings.Contains(string(data), "${PHONE}") {
+		t.Errorf("the saved map masks a number that only looks like the secret")
+	}
+}
+
 func TestIssue481SavedNamesHideTidiedSecrets(t *testing.T) {
 	_, _, saved := issue481Saved(t)
 	for _, form := range []string{"s3cret!", "hunter42p", "hunter0p", "hunterpass"} {
@@ -88,12 +120,12 @@ func TestIssue481SavedNamesHideTidiedSecrets(t *testing.T) {
 func TestIssue481HidingLeavesTextThatOnlyStartsLikeASecret(t *testing.T) {
 	m := New(fakePkg, "android", nil)
 	m.Secrets = map[string]string{"item98765": "${B}", "password123": "${PW}"}
-	for _, text := range []string{"Text:item0", "Enter your pass…", "Forgot passw…", "Button:Use item0 now"} {
+	for _, text := range []string{"Text:item0", "Enter your pass…", "Forgot passw…", "Button:Use item0 now", "Text:Signed in as password0"} {
 		if got := m.hideText(text); got != text {
 			t.Errorf("hiding %q gives %q", text, got)
 		}
 	}
-	for text, want := range map[string]string{"Text:Signed in as password0": "Text:Signed in as ${PW}", "Signed in as password1…": "Signed in as ${PW}…"} {
+	for text, want := range map[string]string{"Signed in as password1…": "Signed in as ${PW}…", "Signed in as passwo…": "Signed in as ${PW}…"} {
 		if got := m.hideText(text); got != want {
 			t.Errorf("hiding %q gives %q, want %q", text, got, want)
 		}

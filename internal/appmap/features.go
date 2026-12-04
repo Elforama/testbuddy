@@ -33,19 +33,13 @@ type View struct {
 
 var digitRun = regexp.MustCompile(`\d+`)
 
-const normCut = 40
-
 func norm(s string) string {
-	s = normWhole(s)
+	s = digitRun.ReplaceAllString(strings.Join(strings.Fields(s), " "), "0")
 	r := []rune(s)
-	if len(r) > normCut {
-		s = string(r[:normCut])
+	if len(r) > 40 {
+		s = string(r[:40])
 	}
 	return s
-}
-
-func normWhole(s string) string {
-	return digitRun.ReplaceAllString(strings.Join(strings.Fields(s), " "), "0")
 }
 
 var lastPart = regexp.MustCompile(`[-_.:/][^-_.:/]+$`)
@@ -491,7 +485,7 @@ func (m *Map) Match(v *View) Match {
 }
 
 func (m *Map) Locate(l *look.Listing) Match {
-	return m.Match(Extract(m.hideListing(l)))
+	return m.Match(m.View(l))
 }
 
 func (m *Map) isExternal(l *look.Listing) bool {

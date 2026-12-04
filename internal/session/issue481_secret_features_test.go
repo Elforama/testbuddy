@@ -19,8 +19,8 @@ var issue481Secrets = []struct {
 	{"mixed case", "MiXeD 99 CaSe Word", "MiXeD 0 CaSe Word"},
 }
 
-func issue481Screen(id string, l *look.Listing) *appmap.Screen {
-	v := appmap.Extract(l)
+func issue481Screen(m *appmap.Map, id string, l *look.Listing) *appmap.Screen {
+	v := m.View(l)
 	s := &appmap.Screen{ID: id, Kind: appmap.KindScreen, Core: v.Features, Listing: l.Text(), Heading: v.Title,
 		Names: appmap.Names{Display: id, Title: v.Title, Headings: v.Headings}}
 	for _, e := range l.Elements {
@@ -46,10 +46,10 @@ func TestIssue481SavedMapHidesSecretsInFeaturesAndCores(t *testing.T) {
 				{Platform: "android", App: app, Elements: []*look.Element{{Ref: 1, Kind: "Heading", Label: "Hi " + c.secret}}},
 			}
 			m := appmap.New(app, "android", []string{"launchApp"})
-			for i, l := range listings {
-				m.Screens = append(m.Screens, issue481Screen("s"+string(rune('1'+i)), l))
-			}
 			d.hideSecretsIn(m)
+			for i, l := range listings {
+				m.Screens = append(m.Screens, issue481Screen(m, "s"+string(rune('1'+i)), l))
+			}
 			path := filepath.Join(t.TempDir(), "map.json")
 			if err := m.Save(path); err != nil {
 				t.Fatal(err)
