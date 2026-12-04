@@ -20,7 +20,10 @@ const (
 	maxLoopArea        = 0.10
 	loopReturns        = 2
 	loopPeriodMin      = 300 * time.Millisecond
-	loopHistory        = 3500 * time.Millisecond
+	loopHistory        = 8 * time.Second
+	loopShiftAfter     = 3500 * time.Millisecond
+	loopShift          = 3
+	loopSparse         = 32
 	loopMismatch       = 0.05
 	loopRest           = 2 * time.Second
 	noteAfter          = time.Second
@@ -277,6 +280,7 @@ type loopTracker struct {
 	returned []time.Time
 	loopFrom []time.Time
 	history  []sample
+	pix      []int32
 }
 
 func newLoopTracker(w, h int) *loopTracker {
@@ -384,27 +388,50 @@ func (l *loopTracker) cameBack(part []int32, f frame, limit time.Time) (time.Tim
 		n += len(l.pixOf[c])
 	}
 	allowed := int(loopMismatch * float64(n))
+	l.pix = l.pix[:0]
+	for _, c := range part {
+		l.pix = append(l.pix, l.pixOf[c]...)
+	}
 	for k := len(l.history) - 1; k >= 0; k-- {
 		h := l.history[k]
 		if !h.asked.Before(limit) || h.frame.w != f.w || h.frame.h != f.h {
 			continue
 		}
-		off := 0
-	cells:
-		for _, c := range part {
-			for _, p := range l.pixOf[c] {
-				if pixelChanged(h.frame.rgb[p*3:], f.rgb[p*3:]) {
-					if off++; off > allowed {
-						break cells
-					}
-				}
+		if limit.Sub(h.asked) < loopShiftAfter {
+			if l.matches(h.frame, f, 0, 0, 1, allowed) {
+				return h.asked, true
 			}
+			continue
 		}
-		if off <= allowed {
-			return h.asked, true
+		for _, d := range loopShifts {
+			if l.matches(h.frame, f, d[0], d[1], loopSparse, 2*allowed/loopSparse+4) && l.matches(h.frame, f, d[0], d[1], 1, allowed) {
+				return h.asked, true
+			}
 		}
 	}
 	return time.Time{}, false
+}
+
+var loopShifts = func() [][2]int {
+	shifts := [][2]int{{0, 0}}
+	for s := 1; s <= loopShift; s++ {
+		shifts = append(shifts, [2]int{s, 0}, [2]int{-s, 0}, [2]int{0, s}, [2]int{0, -s})
+	}
+	return shifts
+}()
+
+func (l *loopTracker) matches(was, now frame, dx, dy, every, allowed int) bool {
+	off := 0
+	for i := 0; i < len(l.pix); i += every {
+		p := int(l.pix[i])
+		x, y := p%now.w-dx, p/now.w-dy
+		if x < 0 || x >= now.w || y < 0 || y >= now.h || pixelChanged(was.rgb[(y*now.w+x)*3:], now.rgb[p*3:]) {
+			if off++; off > allowed {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (l *loopTracker) still(recent []sample, span time.Duration) bool {

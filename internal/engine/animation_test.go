@@ -751,3 +751,68 @@ func TestWaitForAnimationTimeoutInACutScreenshotStillTakesALastOne(t *testing.T)
 		t.Fatalf("returned after %s (%s), want more than the 1 s timeout", got, how)
 	}
 }
+
+func tickerScreen(start, period time.Duration, items int, pulse bool) func(at time.Duration) image.Image {
+	const item, text = 1200, 500
+	return func(at time.Duration) image.Image {
+		at += start
+		shift := int(int64(at) * 2 * item / int64(period))
+		scale := 1.0
+		if pulse {
+			phase := float64(at.Milliseconds()%800) / 400
+			if phase > 1 {
+				phase = 2 - phase
+			}
+			scale += 0.15 * (1 - math.Cos(math.Pi*phase)) / 2
+		}
+		hw, hh := int(150*scale), int(30*scale)
+		return screenFunc{1200, 2600, func(x, y int) color.RGBA {
+			switch {
+			case y < 300:
+				return color.RGBA{30, 60, 160, 255}
+			case y >= 700 && y < 860:
+				u := x + shift
+				k, v := u/item, u%item
+				if items > 0 {
+					k %= items
+				}
+				if v < text && hash32(k, v/25, (y-700)/20)%3 != 0 {
+					return color.RGBA{20, 20, 20, 255}
+				}
+				return color.RGBA{255, 255, 255, 255}
+			case pulse && x >= 600-hw && x < 600+hw && y >= 920-hh && y < 920+hh:
+				return color.RGBA{0, 110, 230, 255}
+			case y%200 < 40 && x > 60 && x < 1100:
+				return color.RGBA{120, 120, 120, 255}
+			}
+			return color.RGBA{255, 255, 255, 255}
+		}}
+	}
+}
+
+func TestIssue485SetsAsideATickerWithASlowLoop(t *testing.T) {
+	t.Parallel()
+	for _, pulse := range []bool{false, true} {
+		for _, period := range []time.Duration{6 * time.Second, 5970 * time.Millisecond, 6030 * time.Millisecond, 7 * time.Second} {
+			for start := time.Duration(0); start < 6*time.Second; start += 2 * time.Second {
+				t.Run(fmt.Sprintf("pulse %v, every %s, from %s", pulse, period, start), func(t *testing.T) {
+					t.Parallel()
+					got, how := feedWait(15*time.Second, tickerScreen(start, period, 2, pulse))
+					if got > period+1500*time.Millisecond || !strings.Contains(how, "with a loop set aside at x ") {
+						t.Errorf("a ticker looping every %s: waited %s (%s), want it set aside as a loop after about one turn", period, got, how)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestIssue485TickerThatNeverRepeatsIsWaitedFor(t *testing.T) {
+	t.Parallel()
+	for _, pulse := range []bool{false, true} {
+		got, how := feedWait(15*time.Second, tickerScreen(0, 6*time.Second, 0, pulse))
+		if got < 15*time.Second {
+			t.Errorf("a ticker that never repeats (pulse %v): waited %s (%s), want the 15 s timeout", pulse, got, how)
+		}
+	}
+}
