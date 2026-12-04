@@ -48,13 +48,20 @@ func Connect() (*Client, error) {
 	if err := spawn(); err != nil {
 		return nil, err
 	}
-	deadline := time.Now().Add(10 * time.Second)
+	start := time.Now()
+	var homeFreeSince time.Time
 	for {
 		c, err := net.Dial("unix", SocketPath())
 		if err == nil {
 			return newClient(c), nil
 		}
-		if time.Now().After(deadline) {
+		waited := time.Since(start)
+		if waited > spawnStartWait && serveLockHeld() {
+			homeFreeSince = time.Time{}
+		} else if waited > spawnStartWait && homeFreeSince.IsZero() {
+			homeFreeSince = time.Now()
+		}
+		if waited > spawnStartWait+stopWait || (!homeFreeSince.IsZero() && time.Since(homeFreeSince) > lockHandoverGrace) {
 			return nil, fmt.Errorf("the tb daemon did not start (see %s): %w", LogPath(), err)
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -79,6 +86,10 @@ func Dial() *Client {
 var ErrNotRunning = errors.New("tb daemon is not running")
 
 var stopWait = stopRequestsLimit + stopHooksLimit + 2*time.Second
+
+var spawnStartWait = 10 * time.Second
+
+const lockHandoverGrace = 500 * time.Millisecond
 
 func StopDaemon() (Response, error) {
 	c, err := net.DialTimeout("unix", SocketPath(), 300*time.Millisecond)

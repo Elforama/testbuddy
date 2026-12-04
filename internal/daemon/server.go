@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -103,9 +102,14 @@ func (s *Server) Serve() error {
 	if err := os.MkdirAll(Dir(), 0o700); err != nil {
 		return err
 	}
+	lock, err := acquireServeLock(s.stop)
+	if err != nil {
+		return err
+	}
+	defer lock.release()
 	path := SocketPath()
 	if Running() {
-		return errors.New("a tb daemon is already running")
+		return errAlreadyRunning
 	}
 	os.Remove(path)
 	ln, err := net.Listen("unix", path)
