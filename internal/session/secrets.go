@@ -79,6 +79,21 @@ func spellings(value string) []string {
 		for _, spelled := range []string{spaced, regexp.QuoteMeta(spaced)} {
 			quoted := strconv.Quote(spelled)
 			out = append(out, spelled, quoted[1:len(quoted)-1])
+			out = append(out, jsonSpellings(spelled)...)
+		}
+	}
+	return out
+}
+
+func jsonSpellings(s string) []string {
+	var out []string
+	for _, escapeHTML := range []bool{true, false} {
+		var b strings.Builder
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(escapeHTML)
+		if enc.Encode(s) == nil {
+			quoted := strings.TrimSuffix(b.String(), "\n")
+			out = append(out, quoted[1:len(quoted)-1])
 		}
 	}
 	return out
