@@ -1548,5 +1548,8 @@ func (c *Crawler) Crawl(ctx context.Context) error {
 		}
 		c.fill(ctx, s)
 	}
+	if ctx.Err() != nil && c.stopped == "" {
+		c.stopped = "stopped"
+	}
 	return nil
 }
