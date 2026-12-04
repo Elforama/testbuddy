@@ -80,9 +80,12 @@ func runMultiInto(ctx context.Context, f *flow.Flow, drivers map[string]driver.D
 		return parallel(ctx, runners, blocks, f)
 	}
 
-	err := all(f.Config.OnFlowStart)
+	top, err := newTopLevel(f, runners, base.Env)
 	if err == nil {
-		err = runSteps(ctx, f.Commands, runners, f)
+		err = all(f.Config.OnFlowStart)
+	}
+	if err == nil {
+		err = runSteps(ctx, f.Commands, runners, top, f)
 	}
 	if cerr := all(f.Config.OnFlowComplete); err == nil {
 		err = cerr
@@ -95,7 +98,36 @@ func runMultiInto(ctx context.Context, f *flow.Flow, drivers map[string]driver.D
 	}
 }
 
-func runSteps(ctx context.Context, cmds []*flow.Command, runners map[string]*engine.Runner, f *flow.Flow) error {
+type topLevel struct {
+	host    *engine.Runner
+	scope   *engine.SharedScope
+	runners map[string]*engine.Runner
+}
+
+func newTopLevel(f *flow.Flow, runners map[string]*engine.Runner, env []flow.KV) (*topLevel, error) {
+	if len(runners) < 2 {
+		return nil, nil
+	}
+	host := runners[f.Config.Devices[0].Name]
+	scope, err := host.NewSharedScope(env, f.Config.Env)
+	if err != nil {
+		return nil, err
+	}
+	return &topLevel{host: host, scope: scope, runners: runners}, nil
+}
+
+func (t *topLevel) run(ctx context.Context, c *flow.Command, f *flow.Flow) error {
+	before := t.scope.Clipboard()
+	err := t.host.RunShared(ctx, t.scope, []*flow.Command{c}, f)
+	if after := t.scope.Clipboard(); after != before {
+		for _, r := range t.runners {
+			r.SetClipboard(after)
+		}
+	}
+	return err
+}
+
+func runSteps(ctx context.Context, cmds []*flow.Command, runners map[string]*engine.Runner, top *topLevel, f *flow.Flow) error {
 	for _, c := range cmds {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -111,14 +143,13 @@ func runSteps(ctx context.Context, cmds []*flow.Command, runners map[string]*eng
 		case c.Name == "parallel":
 			err = parallel(ctx, runners, c.Parallel, f)
 		default:
-			r, ok := soleRunner(runners)
-			if !ok && deviceFree(c) {
-				r, ok = anyRunner(runners), true
-			}
-			if !ok {
+			if r, ok := soleRunner(runners); ok {
+				err = r.RunList(ctx, []*flow.Command{c}, f)
+			} else if top != nil && deviceFree(c) {
+				err = top.run(ctx, c, f)
+			} else {
 				return fmt.Errorf("%s:%d: %s: say which device runs it, e.g. `- alice: [%s ...]`", c.File, c.Line, c.Name, c.Name)
 			}
-			err = r.RunList(ctx, []*flow.Command{c}, f)
 		}
 		if err != nil {
 			return err
@@ -143,13 +174,6 @@ func soleRunner(rs map[string]*engine.Runner) (*engine.Runner, bool) {
 		return r, true
 	}
 	return nil, false
-}
-
-func anyRunner(rs map[string]*engine.Runner) *engine.Runner {
-	for _, r := range rs {
-		return r
-	}
-	return nil
 }
 
 func parallel(ctx context.Context, runners map[string]*engine.Runner, blocks map[string][]*flow.Command, f *flow.Flow) error {

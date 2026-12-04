@@ -409,7 +409,7 @@ func (d *Driver) startLink(ctx context.Context, args string) (string, error) {
 	if dl, ok := ctx.Deadline(); ok && time.Until(dl) < wait {
 		wait = time.Until(dl)
 	}
-	if wait <= 0 {
+	if wait < time.Millisecond {
 		return "", context.DeadlineExceeded
 	}
 	cmd := boundedAM(wait, args)
@@ -437,6 +437,7 @@ func boundedAM(wait time.Duration, args string) string {
 	if wait < time.Second {
 		dev = wait / 2
 	}
+	dev = max(dev, time.Millisecond)
 	secs := strconv.FormatFloat(float64(dev.Milliseconds())/1000, 'f', -1, 64)
 	return "t=; command -v timeout >/dev/null && t='timeout " + secs + "'; a=am; command -v cmd >/dev/null && a='cmd activity'; $t $a " + args
 }

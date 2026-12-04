@@ -35,6 +35,10 @@ func (d *Driver) attachFrame(session, typ, url string) {
 		if pats := d.mockPatterns(); len(pats) > 0 {
 			d.page.callIn(ctx, session, "Fetch.enable", map[string]any{"patterns": pats}, nil)
 		}
+		_, replies := d.sendEmulation(ctx, session)
+		for _, wait := range replies {
+			wait(nil)
+		}
 	}
 	d.page.callIn(ctx, session, "Runtime.runIfWaitingForDebugger", nil, nil)
 	if typ == "iframe" {

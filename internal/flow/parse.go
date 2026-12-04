@@ -144,10 +144,14 @@ func (p *parser) config(n *yaml.Node, c *Config) error {
 	c.Ext = map[string]any{}
 	c.ExtLines = map[string]int{}
 	c.Properties = map[string]string{}
+	if err := p.declareDevices(n, c); err != nil {
+		return err
+	}
 	var appID string
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
 		switch k.Value {
+		case "devices":
 		case "appId":
 			appID = scalarOr(v, "")
 		case "url":
@@ -199,10 +203,6 @@ func (p *parser) config(n *yaml.Node, c *Config) error {
 			}
 			c.Ext[k.Value] = v.Value
 			c.ExtLines[k.Value] = k.Line
-		case "devices":
-			if err := p.devices(v, c); err != nil {
-				return err
-			}
 		default:
 			var x any
 			v.Decode(&x)
@@ -216,6 +216,18 @@ func (p *parser) config(n *yaml.Node, c *Config) error {
 	}
 	if c.AppID == "" && len(c.Devices) == 0 {
 		return p.errf(n, "Either 'url' or 'appId' must be specified in the flow config")
+	}
+	return nil
+}
+
+func (p *parser) declareDevices(n *yaml.Node, c *Config) error {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value != "devices" {
+			continue
+		}
+		if err := p.devices(n.Content[i+1], c); err != nil {
+			return err
+		}
 	}
 	return nil
 }

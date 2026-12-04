@@ -324,3 +324,17 @@ func TestASavedAllowListIsNamedAndCanBeReset(t *testing.T) {
 		t.Errorf("--allow default left %q saved", m.Allow)
 	}
 }
+
+func TestIssue467AStoppedCheckAnswersStoppedWithAFailingExit(t *testing.T) {
+	resp := checkAnswer(&appmap.CheckReport{OK: 17, Stopped: "stopped"})
+	if resp.OK || resp.Exit == 0 || !strings.Contains(resp.Text, "stopped early: stopped") {
+		t.Fatalf("a stopped check answers ok=%v exit=%d:\n%s", resp.OK, resp.Exit, resp.Text)
+	}
+	var back appmap.CheckReport
+	if err := json.Unmarshal(resp.JSON, &back); err != nil || back.Stopped != "stopped" {
+		t.Fatalf("the JSON answer loses the stop: %v %s", err, resp.JSON)
+	}
+	if resp := checkAnswer(&appmap.CheckReport{OK: 17}); !resp.OK || resp.Exit != 0 {
+		t.Fatalf("a complete check answers ok=%v exit=%d", resp.OK, resp.Exit)
+	}
+}

@@ -74,6 +74,7 @@ type Runner struct {
 	opts       Options
 
 	js         *js.Engine
+	jsCtx      context.Context
 	envStack   []map[string]string
 	copied     *string
 	appID      string
@@ -218,7 +219,7 @@ func (r *Runner) env() map[string]string {
 }
 
 func (r *Runner) scope() *js.Scope {
-	return &js.Scope{Env: r.env(), Platform: r.Drv.Platform(), CopiedText: r.copied, Log: r.logLine}
+	return &js.Scope{Env: r.env(), Platform: r.Drv.Platform(), CopiedText: r.copied, Log: r.logLine, Ctx: r.jsCtx}
 }
 
 func (r *Runner) hint(s string) {
@@ -326,6 +327,9 @@ type StepResult struct {
 }
 
 func (r *Runner) RunFlow(ctx context.Context, f *flow.Flow) (res FlowResult) {
+	outerJSCtx := r.jsCtx
+	r.jsCtx = ctx
+	defer func() { r.jsCtx = outerJSCtx }()
 	start := time.Now()
 	r.flowBegan = start
 	res = FlowResult{Name: f.Name(), File: f.Path}
@@ -525,6 +529,13 @@ func (r *Runner) runList(ctx context.Context, cmds []*flow.Command, f *flow.Flow
 	return nil
 }
 
+func (r *Runner) execUnder(ctx context.Context, c *flow.Command, f *flow.Flow) (Status, error) {
+	outer := r.jsCtx
+	r.jsCtx = ctx
+	defer func() { r.jsCtx = outer }()
+	return r.exec(ctx, c, f)
+}
+
 func (r *Runner) runCommand(ctx context.Context, c *flow.Command, f *flow.Flow) (Status, error) {
 	desc := r.describe(c)
 	r.opts.Reporter.Event(Event{Device: r.opts.Role, Cmd: c, Desc: desc, Depth: r.depth, Start: true})
@@ -547,7 +558,7 @@ func (r *Runner) runCommand(ctx context.Context, c *flow.Command, f *flow.Flow) 
 	r.step = &stepClock{start: start}
 	pending := r.firstRead
 	r.firstRead = false
-	status, err := r.exec(ctx, c, f)
+	status, err := r.execUnder(ctx, c, f)
 	r.firstRead = pending
 	r.stepsDone++
 	r.traceNotes()

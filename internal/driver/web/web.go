@@ -133,7 +133,6 @@ type Driver struct {
 	subs        map[int]chan driver.Event
 	nextSub     int
 	w, h        int
-	offline     bool
 	closed      bool
 	notes       []string
 	dialogs     driver.DialogAnswer
@@ -157,6 +156,9 @@ type Driver struct {
 	recMu   sync.Mutex
 	rec     *recording
 	lastRec *recording
+
+	emuMu sync.Mutex
+	emu   emulation
 }
 
 var (

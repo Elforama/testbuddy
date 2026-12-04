@@ -172,6 +172,8 @@ func (d *Driver) setUpTab(t *tab, url string) {
 	for _, step := range steps {
 		replies = append(replies, d.page.send(ctx, t.session, step.m, step.p))
 	}
+	emuSteps, emuReplies := d.sendEmulation(ctx, t.session)
+	steps, replies = append(steps, emuSteps...), append(replies, emuReplies...)
 	d.mu.Lock()
 	t.ready = true
 	drive := !t.closed && !d.closed && (d.cur == nil || d.cur.closed || d.cur.seq < t.seq)
@@ -323,6 +325,12 @@ func (d *Driver) switchBack(t *tab) {
 		}
 	} else {
 		d.page.callIn(ctx, t.session, "Fetch.disable", nil, nil)
+	}
+	emuSteps, emuReplies := d.sendEmulation(ctx, t.session)
+	for i, wait := range emuReplies {
+		if err := wait(nil); err != nil {
+			d.tabFailed(t, emuSteps[i].m, err)
+		}
 	}
 	d.page.callIn(ctx, t.session, "Page.bringToFront", nil, nil)
 	d.mu.Lock()

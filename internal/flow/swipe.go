@@ -29,6 +29,9 @@ func (p *parser) swipe(c *Command, m *mapView, v *yaml.Node) error {
 		if dir != nil {
 			return p.errf(v, "swipe takes either direction or start/end, not both")
 		}
+		if from != nil {
+			return p.errf(v, "swipe takes from + direction or start/end, not both")
+		}
 		if start == nil || end == nil {
 			return p.errf(v, "swipe needs both start and end")
 		}
@@ -60,9 +63,6 @@ func (p *parser) swipe(c *Command, m *mapView, v *yaml.Node) error {
 		if s.Optional {
 			c.Optional = true
 		}
-		if err := m.strict("swipe"); err != nil {
-			return err
-		}
 	default:
 		return p.errf(v, "Swipe command takes either: direction, start and end, or from and direction")
 	}
@@ -71,7 +71,7 @@ func (p *parser) swipe(c *Command, m *mapView, v *yaml.Node) error {
 	default:
 		return p.errf(dir, "swipe direction must be UP, DOWN, LEFT or RIGHT")
 	}
-	return nil
+	return m.strict("swipe")
 }
 
 const DefaultDragHold = 800

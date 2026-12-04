@@ -17,7 +17,7 @@ object Shell {
         val waiter = Thread {
             try { p.waitFor() } catch (_: InterruptedException) {}
         }.apply { isDaemon = true; start() }
-        waiter.join(timeoutMs.toLong())
+        if (timeoutMs > 0) waiter.join(timeoutMs.toLong())
         val done = !waiter.isAlive
         if (!done) killTree(p, waiter)
         reader.join(1000)

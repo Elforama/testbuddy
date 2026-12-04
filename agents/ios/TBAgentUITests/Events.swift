@@ -406,23 +406,17 @@ final class Events {
             }
             let pid = Apps.shared.foregroundPidIfKnown
             let probed = pid != 0 && self.isProbed(pid)
-            let lock = NSLock()
-            var finished = false
-            let finish: (Bool) -> Void = { ok in
-                lock.lock(); defer { lock.unlock() }
-                if finished { return }
-                finished = true
-                self.q.async { done(ok) }
-            }
-            self.idleQ.asyncAfter(deadline: .now() + .milliseconds(capMs)) { finish(false) }
-            func untilNotBusy() {
-                let until = self.busyUntil(pid), now = DispatchTime.now().uptimeNanoseconds
-                if until <= now { finish(true); return }
-                self.idleQ.asyncAfter(deadline: .now() + .nanoseconds(Int(until - now))) { untilNotBusy() }
-            }
+            let wait = IdleWait(
+                now: { DispatchTime.now().uptimeNanoseconds },
+                schedule: { ns, work in
+                    self.idleQ.asyncAfter(deadline: .now() + .nanoseconds(Int(min(ns, UInt64(Int.max)))), execute: work)
+                },
+                done: { ok in self.q.async { done(ok) } })
+            let finish = wait.finish
+            wait.cap(afterMs: capMs)
             do {
                 try Private.notifyWhenRunLoopIdle(process) { _ in
-                    if probed { self.idleQ.async { untilNotBusy() }; return }
+                    if probed { self.idleQ.async { wait.untilNotBusy { self.busyUntil(pid) } }; return }
                     guard Private.supportsAnimationsIdle(process) else { finish(true); return }
                     do { try Private.notifyWhenAnimationsIdle(process) { _ in finish(true) } } catch { finish(true) }
                 }
