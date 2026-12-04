@@ -1,6 +1,7 @@
 package js
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"time"
@@ -77,7 +78,7 @@ func delay(v goja.Value) time.Duration {
 	return time.Duration(ms * float64(time.Millisecond))
 }
 
-func (e *Engine) drainTimers() error {
+func (e *Engine) drainTimers(ctx context.Context) error {
 	defer func() { e.timers = nil }()
 	deadline := time.Now().Add(timerBudget)
 	for len(e.timers) > 0 {
@@ -90,13 +91,16 @@ func (e *Engine) drainTimers() error {
 		if t.due.After(deadline) || time.Now().After(deadline) {
 			return &Error{Msg: fmt.Sprintf("timers still pending after %s (an interval never cleared?)", timerBudget)}
 		}
-		if err := e.sleepUntil(t.due); err != nil {
-			return &Error{Msg: err.Error()}
+		if err := sleepUntil(ctx, t.due); err != nil {
+			return cancelled(ctx)
 		}
 		if !t.repeat {
 			delete(e.timers, t.id)
 		}
 		if _, err := t.fn(goja.Undefined(), t.args...); err != nil {
+			if ctx.Err() != nil {
+				return cancelled(ctx)
+			}
 			if ex, ok := err.(*goja.Exception); ok {
 				return &Error{Msg: ex.Value().String()}
 			}
@@ -111,13 +115,17 @@ func (e *Engine) drainTimers() error {
 	return nil
 }
 
-func (e *Engine) sleepUntil(t time.Time) error {
+func sleepUntil(ctx context.Context, t time.Time) error {
 	d := time.Until(t)
 	if d <= 0 {
-		return nil
+		return ctx.Err()
 	}
 	timer := time.NewTimer(d)
 	defer timer.Stop()
-	<-timer.C
-	return nil
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

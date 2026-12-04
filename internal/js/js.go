@@ -2,6 +2,7 @@ package js
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -30,6 +31,7 @@ type Engine struct {
 	ScriptDir         string
 	timers            map[int64]*jsTimer
 	timerID, timerSeq int64
+	ctx               context.Context
 }
 
 type Error struct {
@@ -38,6 +40,18 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return "JavaScript error: " + e.Msg }
+
+type CancelledError struct {
+	Cause error
+}
+
+func (c *CancelledError) Error() string {
+	return "JavaScript stopped: the run was cancelled (" + c.Cause.Error() + ")"
+}
+
+func (c *CancelledError) Unwrap() error { return c.Cause }
+
+func cancelled(ctx context.Context) error { return &CancelledError{Cause: ctx.Err()} }
 
 const prelude = `
 (function(g){
@@ -121,6 +135,7 @@ type Scope struct {
 	Platform   string
 	CopiedText *string
 	Log        func(string)
+	Ctx        context.Context
 }
 
 func (e *Engine) Output() map[string]any {
@@ -178,7 +193,45 @@ func (e *Engine) Eval(src string, sc *Scope) (goja.Value, error) {
 	return e.evalLocked(src, sc)
 }
 
+func (sc *Scope) context() context.Context {
+	if sc == nil || sc.Ctx == nil {
+		return context.Background()
+	}
+	return sc.Ctx
+}
+
+func (e *Engine) runContext() context.Context {
+	if e.ctx == nil {
+		return context.Background()
+	}
+	return e.ctx
+}
+
+func (e *Engine) interruptOnCancel(ctx context.Context) (release func()) {
+	if ctx.Done() == nil {
+		return func() {}
+	}
+	fired := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		e.rt.Interrupt(cancelled(ctx))
+		close(fired)
+	})
+	return func() {
+		if !stop() {
+			<-fired
+			e.rt.ClearInterrupt()
+		}
+	}
+}
+
 func (e *Engine) evalLocked(src string, sc *Scope) (v goja.Value, err error) {
+	ctx := sc.context()
+	if ctx.Err() != nil {
+		return nil, cancelled(ctx)
+	}
+	e.ctx = ctx
+	defer func() { e.ctx = nil }()
+	defer e.interruptOnCancel(ctx)()
 	e.prepare(sc)
 	e.log = nil
 	if sc != nil {
@@ -195,6 +248,9 @@ func (e *Engine) evalLocked(src string, sc *Scope) (v goja.Value, err error) {
 	}()
 	v, err = e.rt.RunString("'use strict'; (function(){ return eval(__tb_src) })()")
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, cancelled(ctx)
+		}
 		msg := err.Error()
 		if ex, ok := err.(*goja.Exception); ok {
 			msg = ex.Value().String()
@@ -202,7 +258,7 @@ func (e *Engine) evalLocked(src string, sc *Scope) (v goja.Value, err error) {
 		_, cerr := goja.Compile("", src, true)
 		return nil, &Error{Msg: msg, Syntax: cerr != nil}
 	}
-	if err := e.drainTimers(); err != nil {
+	if err := e.drainTimers(ctx); err != nil {
 		return nil, err
 	}
 	return v, nil
@@ -375,7 +431,7 @@ func (e *Engine) httpObject() *goja.Object {
 			body = &buf
 			contentType = w.FormDataContentType()
 		}
-		req, err := http.NewRequest(method, url, body)
+		req, err := http.NewRequestWithContext(e.runContext(), method, url, body)
 		if err != nil {
 			panic(rt.NewGoError(err))
 		}
