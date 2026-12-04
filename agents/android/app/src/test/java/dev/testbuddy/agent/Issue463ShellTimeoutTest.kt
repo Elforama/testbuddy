@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class Issue463ShellTimeoutTest {
     private fun timed(timeoutMs: Int): Pair<ShellResult, Long> {
@@ -28,6 +29,29 @@ class Issue463ShellTimeoutTest {
             assertTrue("timeout $timeout: timedOut=${res.timedOut}", res.timedOut)
             assertEquals(-1, res.code)
             assertTrue("timeout $timeout: returned $tookMs ms after the start", tookMs < 1_500)
+        }
+    }
+
+    private fun alive(pid: String) = ProcessBuilder("kill", "-0", pid).start().waitFor() == 0
+
+    private fun readersAlive() = Thread.getAllStackTraces().keys.count { it.name == Shell.READER && it.isAlive }
+
+    @Test(timeout = 30_000)
+    fun aTimedOutShellLeavesNoChildForkedWhileItIsKilledAndNoReaderThread() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "tb-463-${System.nanoTime()}").apply { mkdirs() }
+        val pids = File(dir, "pids")
+        try {
+            for (timeout in listOf(0, 300)) {
+                val res = Shell.run("while :; do sh -c 'echo \$\$ >> ${pids.path}; exec sleep 30' & sleep 0.002; done", timeout)
+                assertTrue("timeout $timeout: timedOut=${res.timedOut}", res.timedOut)
+            }
+            Thread.sleep(300)
+            val survivors = pids.readLines().map { it.trim() }.filter { it.isNotEmpty() && alive(it) }
+            survivors.forEach { ProcessBuilder("kill", "-9", it).start().waitFor() }
+            assertEquals("children that outlived the timeout", emptyList<String>(), survivors)
+            assertEquals("shell reader threads left", 0, readersAlive())
+        } finally {
+            dir.deleteRecursively()
         }
     }
 
