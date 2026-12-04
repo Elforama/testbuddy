@@ -33,13 +33,19 @@ type View struct {
 
 var digitRun = regexp.MustCompile(`\d+`)
 
+const normCut = 40
+
 func norm(s string) string {
-	s = digitRun.ReplaceAllString(strings.Join(strings.Fields(s), " "), "0")
+	s = normWhole(s)
 	r := []rune(s)
-	if len(r) > 40 {
-		s = string(r[:40])
+	if len(r) > normCut {
+		s = string(r[:normCut])
 	}
 	return s
+}
+
+func normWhole(s string) string {
+	return digitRun.ReplaceAllString(strings.Join(strings.Fields(s), " "), "0")
 }
 
 var lastPart = regexp.MustCompile(`[-_.:/][^-_.:/]+$`)

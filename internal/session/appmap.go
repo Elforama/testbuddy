@@ -311,7 +311,7 @@ func (s *Service) appMap(ctx context.Context, req daemon.Request, send func(daem
 			}
 		}
 	}
-	m.Hide = replacer(d.secretNames())
+	d.hideSecretsIn(m)
 	saved := false
 	keep := func(m *appmap.Map) {
 		onDisk := map[string]bool{}

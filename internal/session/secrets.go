@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"unicode/utf8"
 
+	"github.com/elforama/testbuddy/internal/appmap"
 	"github.com/elforama/testbuddy/internal/daemon"
 )
 
@@ -120,6 +121,11 @@ func replacer(shown map[string]string) *strings.Replacer {
 		flat = append(flat, p[0], p[1])
 	}
 	return strings.NewReplacer(flat...)
+}
+
+func (d *Dev) hideSecretsIn(m *appmap.Map) {
+	named := d.secretNames()
+	m.Hide, m.Secrets = replacer(named), named
 }
 
 func (d *Dev) hider() func(string) string {
