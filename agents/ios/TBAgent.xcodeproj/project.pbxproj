@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		7B0000000000000000000101 /* Agent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0000000000000000000201 /* Agent.swift */; };
 		7B0000000000000000000102 /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0000000000000000000202 /* Server.swift */; };
+		7B00000000000000000001F1 /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B00000000000000000002F1 /* Client.swift */; };
 		7B0000000000000000000103 /* Json.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0000000000000000000203 /* Json.swift */; };
 		7B0000000000000000000104 /* Private.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0000000000000000000204 /* Private.swift */; };
 		7B0000000000000000000105 /* Events.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0000000000000000000205 /* Events.swift */; };
@@ -41,6 +42,7 @@
 /* Begin PBXFileReference section */
 		7B0000000000000000000201 /* Agent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agent.swift; sourceTree = "<group>"; };
 		7B0000000000000000000202 /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
+		7B00000000000000000002F1 /* Client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Client.swift; sourceTree = "<group>"; };
 		7B0000000000000000000203 /* Json.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Json.swift; sourceTree = "<group>"; };
 		7B0000000000000000000204 /* Private.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Private.swift; sourceTree = "<group>"; };
 		7B0000000000000000000205 /* Events.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Events.swift; sourceTree = "<group>"; };
@@ -113,6 +115,7 @@
 			children = (
 				7B0000000000000000000201 /* Agent.swift */,
 				7B0000000000000000000202 /* Server.swift */,
+				7B00000000000000000002F1 /* Client.swift */,
 				7B0000000000000000000203 /* Json.swift */,
 				7B0000000000000000000204 /* Private.swift */,
 				7B0000000000000000000205 /* Events.swift */,
@@ -256,6 +259,7 @@
 			files = (
 				7B0000000000000000000101 /* Agent.swift in Sources */,
 				7B0000000000000000000102 /* Server.swift in Sources */,
+				7B00000000000000000001F1 /* Client.swift in Sources */,
 				7B0000000000000000000103 /* Json.swift in Sources */,
 				7B0000000000000000000104 /* Private.swift in Sources */,
 				7B0000000000000000000105 /* Events.swift in Sources */,
