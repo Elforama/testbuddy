@@ -20,6 +20,19 @@ func (l *serveLock) release() {
 	l.f.Close()
 }
 
+func serveLockHeld() bool {
+	f, err := os.OpenFile(serveLockPath(), os.O_RDWR, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	held, err := lockFile(f)
+	if err == nil && !held {
+		unlockFile(f)
+	}
+	return held
+}
+
 func acquireServeLock(stop <-chan struct{}) (*serveLock, error) {
 	f, err := os.OpenFile(serveLockPath(), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {

@@ -88,3 +88,64 @@ func TestIssue456DaemonWaitsForAStoppingDaemonToReleaseTheHome(t *testing.T) {
 		t.Errorf("Serve = %v", err)
 	}
 }
+
+func TestIssue456ConnectReportsABrokenDaemonWithoutWaitingForAStop(t *testing.T) {
+	home(t)
+	t.Setenv(childEnv, "1")
+	defer func(old time.Duration) { spawnStartWait = old }(spawnStartWait)
+	spawnStartWait = 200 * time.Millisecond
+	done := make(chan error, 1)
+	go func() {
+		cl, err := Connect()
+		if cl != nil {
+			cl.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("Connect succeeded with a daemon that exits at once")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Connect still waiting 5s after spawning a daemon that exits at once, with no other daemon holding the home")
+	}
+}
+
+func TestIssue456ConnectWaitsWhileAnotherDaemonHoldsTheHome(t *testing.T) {
+	home(t)
+	t.Setenv(childEnv, "1")
+	defer func(old time.Duration) { spawnStartWait = old }(spawnStartWait)
+	spawnStartWait = 100 * time.Millisecond
+	held, err := acquireServeLock(make(chan struct{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		cl  *Client
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		cl, err := Connect()
+		done <- result{cl, err}
+	}()
+	time.Sleep(500 * time.Millisecond)
+	select {
+	case r := <-done:
+		t.Fatalf("Connect gave up while another daemon still held the home: %v", r.err)
+	default:
+	}
+	held.release()
+	time.Sleep(100 * time.Millisecond)
+	serve(t, nil)
+	select {
+	case r := <-done:
+		if r.err != nil {
+			t.Fatalf("Connect = %v", r.err)
+		}
+		r.cl.Close()
+	case <-time.After(wait):
+		t.Fatal("Connect did not reach the daemon that took over the home")
+	}
+}
