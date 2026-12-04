@@ -1,14 +1,17 @@
 package appmap
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/elforama/testbuddy/internal/look"
 )
 
 const (
 	clipMark       = "…"
-	shortestHidden = 4
+	shortestHidden = 6
 )
 
 type secretForms struct {
@@ -91,4 +94,40 @@ func startOfCutSecret(text string, forms []string) int {
 		}
 	}
 	return longest
+}
+
+func (m *Map) hidesSecrets() bool {
+	return m.Hide != nil || len(m.Secrets) > 0
+}
+
+func (m *Map) hideListing(l *look.Listing) *look.Listing {
+	if l == nil || !m.hidesSecrets() {
+		return l
+	}
+	out := *l
+	out.Dialog = m.hideText(l.Dialog)
+	out.Elements = make([]*look.Element, len(l.Elements))
+	for i, e := range l.Elements {
+		hidden := *e
+		hidden.Label, hidden.Hint, hidden.Value = m.hideText(e.Label), m.hideText(e.Hint), m.hideText(e.Value)
+		hidden.States = make([]string, len(e.States))
+		for j, st := range e.States {
+			hidden.States[j] = m.hideText(st)
+		}
+		out.Elements[i] = &hidden
+	}
+	return &out
+}
+
+type hidingDevice struct {
+	Device
+	m *Map
+}
+
+func (d hidingDevice) Read(ctx context.Context) (*look.Listing, error) {
+	l, err := d.Device.Read(ctx)
+	if err != nil {
+		return l, err
+	}
+	return d.m.hideListing(l), nil
 }

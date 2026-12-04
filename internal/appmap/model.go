@@ -184,7 +184,7 @@ func (m *Map) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	if m.Hide != nil || len(m.Secrets) > 0 {
+	if m.hidesSecrets() {
 		data = hideInStrings(data, m.hideText)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

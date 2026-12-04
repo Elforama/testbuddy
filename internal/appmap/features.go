@@ -491,7 +491,7 @@ func (m *Map) Match(v *View) Match {
 }
 
 func (m *Map) Locate(l *look.Listing) Match {
-	return m.Match(Extract(l))
+	return m.Match(Extract(m.hideListing(l)))
 }
 
 func (m *Map) isExternal(l *look.Listing) bool {
