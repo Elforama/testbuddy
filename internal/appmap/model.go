@@ -184,7 +184,7 @@ func (m *Map) Save(path string) error {
 		return err
 	}
 	if m.Hide != nil {
-		data = []byte(m.Hide.Replace(string(data)))
+		data = hideInStrings(data, m.Hide)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -205,6 +205,23 @@ func (m *Map) Save(path string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
+}
+
+var jsonString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+
+func hideInStrings(data []byte, hide *strings.Replacer) []byte {
+	return jsonString.ReplaceAllFunc(data, func(lit []byte) []byte {
+		var text string
+		if json.Unmarshal(lit, &text) != nil {
+			return lit
+		}
+		hidden := hide.Replace(text)
+		if hidden == text {
+			return lit
+		}
+		out, _ := json.Marshal(hidden)
+		return out
+	})
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
