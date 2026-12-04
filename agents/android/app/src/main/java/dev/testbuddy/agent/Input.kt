@@ -44,7 +44,7 @@ class Input(
     fun press(x: Float, y: Float, holdMs: Long) {
         val down = clock.uptimeMillis()
         motion(down, MotionEvent.ACTION_DOWN, x, y, true, down)
-        clock.sleep(holdMs)
+        if (holdMs > 0) clock.sleep(holdMs)
         motion(down, MotionEvent.ACTION_UP, x, y, true)
     }
 
