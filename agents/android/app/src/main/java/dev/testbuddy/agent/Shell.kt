@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit
 
 object Shell {
     const val READER = "tb-shell-reader"
+    private const val MAX_FREEZE_PASSES = 8
 
     fun run(cmd: String, timeoutMs: Int): ShellResult {
         val p = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
@@ -29,15 +30,23 @@ object Shell {
     private fun killTree(p: Process, waiter: Thread) {
         val root = pid(p)
         if (root <= 0) Log.w(TAG, "shell: no pid for the timed-out command; only sh is killed")
-        if (root > 0) {
-            for (pass in 0 until 2) {
-                if (!waiter.isAlive) break
-                val under = try { descendants(root, parents()) } catch (t: Throwable) { Log.w(TAG, "shell: listing processes", t); emptyList() }
-                if (under.isEmpty()) break
-                kill(under)
-            }
+        if (root > 0 && waiter.isAlive) {
+            signal("STOP", listOf(root))
+            val frozen = freezeDescendants(root)
+            if (frozen.isNotEmpty()) signal("KILL", frozen)
         }
         p.destroyForcibly()
+    }
+
+    private fun freezeDescendants(root: Int): List<Int> {
+        val frozen = LinkedHashSet<Int>()
+        for (pass in 0 until MAX_FREEZE_PASSES) {
+            val under = try { descendants(root, parents()) } catch (t: Throwable) { Log.w(TAG, "shell: listing processes", t); emptyList() }
+            val fresh = under.filter { frozen.add(it) }
+            if (fresh.isEmpty()) break
+            signal("STOP", fresh)
+        }
+        return frozen.toList()
     }
 
     fun descendants(root: Int, parents: Map<Int, Int>): List<Int> {
@@ -77,13 +86,13 @@ object Shell {
         return stat.substring(end + 1).trim().split(Regex("\\s+")).getOrNull(1)?.toIntOrNull()
     }
 
-    private fun kill(pids: List<Int>) {
+    private fun signal(name: String, pids: List<Int>) {
         try {
-            ProcessBuilder(listOf("kill", "-9") + pids.map { it.toString() }).redirectErrorStream(true).start().apply {
+            ProcessBuilder(listOf("kill", "-$name") + pids.map { it.toString() }).redirectErrorStream(true).start().apply {
                 inputStream.readBytes()
                 waitFor()
             }
-        } catch (t: Throwable) { Log.w(TAG, "shell: kill $pids", t) }
+        } catch (t: Throwable) { Log.w(TAG, "shell: kill -$name $pids", t) }
     }
 
     private fun pid(p: Process): Int {
