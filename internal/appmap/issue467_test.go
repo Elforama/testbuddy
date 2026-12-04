@@ -134,6 +134,13 @@ func TestIssue467ACheckCancelledAnywhereNeverPasses(t *testing.T) {
 			dev := &cancelAtCall{fakeApp: shop(), at: at, during: during, cancel: cancel}
 			rep := NewCrawler(m, dev, checker(m, f).Opt).Check(ctx)
 			cancel()
+			if rep.Changed+rep.Failed+rep.Unreachable > 0 || strings.Contains(rep.Text(), "context canceled") {
+				failures++
+				if failures <= 3 {
+					t.Errorf("cancelled at device call %d of %d (during=%v), the cancel is reported as a fault of the app:\n%s", at, dry.calls, during, rep.Text())
+				}
+				continue
+			}
 			if rep.Passed() || rep.Stopped != "stopped" {
 				failures++
 				if failures <= 3 {
@@ -143,7 +150,7 @@ func TestIssue467ACheckCancelledAnywhereNeverPasses(t *testing.T) {
 		}
 	}
 	if failures > 0 {
-		t.Errorf("%d of %d cancelled checks did not say they stopped", failures, 2*dry.calls)
+		t.Errorf("%d of %d cancelled checks blamed the app or did not say they stopped", failures, 2*dry.calls)
 	}
 }
 

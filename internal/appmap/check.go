@@ -86,6 +86,10 @@ func (c *Crawler) Check(ctx context.Context) *CheckReport {
 			}
 			line := CheckLine{From: s.Names.Display, Action: e.Label, Want: want.Names.Display}
 			if err := c.goTo(ctx, s); err != nil {
+				if ctx.Err() != nil {
+					rep.Stopped = "stopped"
+					break
+				}
 				lost = true
 				rep.Unreachable++
 				rep.Lines = append(rep.Lines, CheckLine{From: s.Names.Display, Result: "unreachable", Error: err.Error()})
@@ -98,6 +102,10 @@ func (c *Crawler) Check(ctx context.Context) *CheckReport {
 			}
 			c.at = nil
 			if err := c.Dev.Run(ctx, run); err != nil {
+				if ctx.Err() != nil {
+					rep.Stopped = "stopped"
+					break
+				}
 				line.Result, line.Error = "failed", err.Error()
 				rep.Failed++
 				rep.Lines = append(rep.Lines, line)
@@ -114,6 +122,10 @@ func (c *Crawler) Check(ctx context.Context) *CheckReport {
 				}
 				c.Opt.Sleep(ctx, 400*time.Millisecond)
 				l, v, err = c.read(ctx)
+			}
+			if ctx.Err() != nil {
+				rep.Stopped = "stopped"
+				break
 			}
 			if err != nil {
 				line.Result, line.Error = "failed", err.Error()
