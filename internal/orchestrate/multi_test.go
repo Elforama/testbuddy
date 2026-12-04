@@ -485,12 +485,6 @@ func TestRunnerPickers(t *testing.T) {
 	if _, ok := soleRunner(nil); ok {
 		t.Error("soleRunner with none")
 	}
-	if r := anyRunner(map[string]*engine.Runner{"x": r1, "y": r2}); r != r1 && r != r2 {
-		t.Error("anyRunner")
-	}
-	if anyRunner(nil) != nil {
-		t.Error("anyRunner of nothing")
-	}
 }
 
 func TestRunMultiParallelLogsTaggedByDevice(t *testing.T) {

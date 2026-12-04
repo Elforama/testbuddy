@@ -72,6 +72,7 @@ Run it like any flow: `tb test chat.yaml` (no `-p`: its roles name their platfor
 | Platform differences | `when: { platform: iOS }` inside shared sub-flows. |
 | `onFlowStart` / `onFlowComplete` | Run on every device at the same time. |
 | Commands outside a role block | Allowed only when they do not touch a device (`evalScript`, `runScript`, `assertTrue`, `setClipboard`, `signal`, `waitForSignal`), or when the flow has one role. Otherwise the error says which device to name. |
+| Device-free commands outside a role block | Run once, in a shared scope: they see the shared `env:` but not a role's `env:` or `${TB_ROLE}`, and write the shared `output`. A top-level `setClipboard` sets every role's clipboard. |
 
 ## Choosing devices
 
