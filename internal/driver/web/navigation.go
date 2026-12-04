@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -152,23 +153,41 @@ var webPermissions = map[string][]string{
 	"sensors": {"sensors"}, "midi": {"midi"},
 }
 
+func webGrants(perms map[string]string) []string {
+	values := map[string]string{}
+	for name, v := range perms {
+		if strings.EqualFold(name, "all") {
+			for p := range webPermissions {
+				values[p] = strings.ToLower(v)
+			}
+		}
+	}
+	for name, v := range perms {
+		name = strings.ToLower(name)
+		if _, ok := webPermissions[name]; ok {
+			values[name] = strings.ToLower(v)
+		}
+	}
+	names := make([]string, 0, len(values))
+	for name, v := range values {
+		if v == "allow" {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	var grant []string
+	for _, name := range names {
+		grant = append(grant, webPermissions[name]...)
+	}
+	return grant
+}
+
 func (d *Driver) SetPermissions(ctx context.Context, appID string, perms map[string]string) error {
 	o := origin(appID)
 	if o == "" {
 		return nil
 	}
-	var grant []string
-	for name, v := range perms {
-		list := webPermissions[strings.ToLower(name)]
-		if strings.EqualFold(name, "all") {
-			for _, l := range webPermissions {
-				list = append(list, l...)
-			}
-		}
-		if strings.EqualFold(v, "allow") {
-			grant = append(grant, list...)
-		}
-	}
+	grant := webGrants(perms)
 	if err := d.browser.call(ctx, "Browser.resetPermissions", map[string]any{}, nil); err != nil {
 		return err
 	}
