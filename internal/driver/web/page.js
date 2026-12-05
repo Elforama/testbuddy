@@ -23,6 +23,7 @@
     window.addEventListener(ev, (e) => { if (e.isTrusted) acted(); }, { capture: true, passive: true });
   }
   const notify = (solid = true) => {
+    if (window.__tb !== tb) return;
     if (solid) lastSolid = performance.now();
     try { window.__tbNotify && window.__tbNotify(JSON.stringify({ a: runningCount(), s: solid ? 1 : 0 })); } catch (e) {}
   };
@@ -36,9 +37,9 @@
   });
   const nativeSetTimeout = natives.setTimeout, nativeClearTimeout = natives.clearTimeout;
   const nativeSetInterval = natives.setInterval, nativeClearInterval = natives.clearInterval;
-  const pendingTimers = new Set();
+  const pendingTimers = (tb.pendingTimers = prev && prev.pendingTimers ? prev.pendingTimers : new Set());
   let chainStart = null;
-  let sentTimers = 0;
+  let sentTimers = pendingTimers.size;
   let sendQueued = false;
   const sendTimers = () => {
     if (sendQueued) return;

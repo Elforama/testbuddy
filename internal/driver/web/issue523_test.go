@@ -89,3 +89,54 @@ func TestIssue523PopupChangesReported(t *testing.T) {
 	screenWith(t, d, ctx, "plus")
 	tapPlus("same-origin window.open popup")
 }
+
+func TestIssue523PopupTimerClearedAfterReinstall(t *testing.T) {
+	if os.Getenv("TB_BROWSER_TESTS") != "1" {
+		t.Skip("needs Chrome: run with TB_BROWSER_TESTS=1")
+	}
+	t.Setenv("TB_WEB_HEADLESS", "1")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" && r.URL.Path != "/popup" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(popupCounterPage + `<script>window.__loadTimer = setTimeout(() => {}, 900);</script>`))
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	d, err := Open(ctx, device.Info{Platform: device.Web, Serial: "chrome", Name: "Chrome"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.LaunchApp(ctx, srv.URL+"/", driver.LaunchOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	s := screenWith(t, d, ctx, "open")
+	b := find(s, "open").Bounds
+	if _, err := d.Tap(ctx, (b.L+b.R)/2, (b.T+b.B)/2, driver.ActionOpts{React: true}); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		href, _ := d.Foreground(ctx)
+		if strings.HasSuffix(href, "/popup") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the popup never became the driven tab (at %s)", href)
+		}
+	}
+	screenWith(t, d, ctx, "plus")
+	if err := d.eval(ctx, "clearTimeout(window.__loadTimer)", nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	d.mu.Lock()
+	n := d.timerCount()
+	d.mu.Unlock()
+	if n != 0 {
+		t.Errorf("the popup's load timer was cleared, but %d timers are still counted", n)
+	}
+}
