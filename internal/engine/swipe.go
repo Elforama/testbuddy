@@ -34,7 +34,11 @@ func (r *Runner) swipe(ctx context.Context, c *flow.Command) error {
 			return err
 		}
 		from, fromScreen = n, fs
-		x1, y1 = n.Bounds.CX(), n.Bounds.CY()
+		start := visiblePart(fs, n)
+		if start.Empty() {
+			start = n.Bounds
+		}
+		x1, y1 = start.CX(), start.CY()
 		if c.Point != "" {
 			p, err := r.eval(c.Point)
 			if err != nil {
