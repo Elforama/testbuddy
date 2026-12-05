@@ -80,19 +80,20 @@ func TestCmdCheck(t *testing.T) {
 	if code != 0 || out != "ok "+good+"\n" {
 		t.Errorf("good: code %d, out %q", code, out)
 	}
-	out, _ = capture(t, func() { code = cmdCheck([]string{good, bad, missing}) })
+	out, _ = capture(t, func() { code = cmdCheck([]string{good, bad}) })
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-	if code != 1 || len(lines) != 3 || lines[0] != "ok "+good {
+	if code != 1 || len(lines) != 2 || lines[0] != "ok "+good {
 		t.Fatalf("mixed: code %d, out %q", code, out)
 	}
 	if !strings.Contains(lines[1], "bad.yaml") || strings.HasPrefix(lines[1], "ok ") {
 		t.Errorf("bad flow line = %q", lines[1])
 	}
-	if !strings.Contains(lines[2], "missing.yaml") {
-		t.Errorf("missing flow line = %q", lines[2])
+	_, errOut := capture(t, func() { code = cmdCheck([]string{good, missing}) })
+	if code != 2 || !strings.Contains(errOut, "missing.yaml") {
+		t.Errorf("missing flow: code %d, stderr %q", code, errOut)
 	}
 	out, _ = capture(t, func() { code = cmdCheck(nil) })
-	if code != 0 || out != "" {
+	if code != 2 || out != "" {
 		t.Errorf("no files: code %d, out %q", code, out)
 	}
 }
@@ -388,7 +389,7 @@ func TestCmdCheckFolder(t *testing.T) {
 	b := filepath.Join(dir, "sub", "b.yml")
 	os.WriteFile(a, []byte("appId: com.app\n---\n- launchApp\n"), 0o644)
 	os.WriteFile(b, []byte("appId: com.app\n---\n- tapOn: Login\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("flows:\n  - \"*\"\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("flows:\n  - \"**\"\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("not a flow"), 0o644)
 	var code int
 	out, _ := capture(t, func() { code = cmdCheck([]string{dir}) })
@@ -400,9 +401,9 @@ func TestCmdCheckFolder(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "bad.yaml") {
 		t.Errorf("folder with a bad flow: code %d, out %q", code, out)
 	}
-	out, _ = capture(t, func() { code = cmdCheck([]string{filepath.Join(dir, "nope")}) })
-	if code != 1 || !strings.Contains(out, "nope") {
-		t.Errorf("missing folder: code %d, out %q", code, out)
+	_, errOut := capture(t, func() { code = cmdCheck([]string{filepath.Join(dir, "nope")}) })
+	if code != 2 || !strings.Contains(errOut, "nope") {
+		t.Errorf("missing folder: code %d, stderr %q", code, errOut)
 	}
 }
 

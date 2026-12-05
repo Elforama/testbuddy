@@ -132,38 +132,9 @@ func Build(paths []string, o Options) (*Plan, error) {
 			return &Plan{Flows: []*flow.Flow{f}, Config: cfg, ContinueOnFail: true}, nil
 		}
 	}
-	var files []string
-	for _, p := range paths {
-		st, err := os.Stat(p)
-		if err != nil {
-			return nil, err
-		}
-		if !st.IsDir() {
-			files = append(files, p)
-			continue
-		}
-		if cfg == nil {
-			for _, name := range []string{"config.yaml", "config.yml"} {
-				cp := filepath.Join(p, name)
-				if _, err := os.Stat(cp); err == nil {
-					c, err := LoadConfig(cp)
-					if err != nil {
-						return nil, err
-					}
-					cfg = c
-					break
-				}
-			}
-		}
-		globs := []string{"*"}
-		if cfg != nil {
-			globs = cfg.Flows
-		}
-		found, err := glob(p, globs, cfg)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, found...)
+	files, cfg, err := discover(paths, cfg)
+	if err != nil {
+		return nil, err
 	}
 	include, exclude := o.IncludeTags, o.ExcludeTags
 	if cfg != nil {
@@ -171,13 +142,7 @@ func Build(paths []string, o Options) (*Plan, error) {
 		exclude = append(exclude, cfg.ExcludeTags...)
 	}
 	var flows []*flow.Flow
-	seen := map[string]bool{}
 	for _, file := range files {
-		abs, _ := filepath.Abs(file)
-		if seen[abs] {
-			continue
-		}
-		seen[abs] = true
 		f, err := flow.ParseFile(file)
 		if err != nil {
 			return nil, err
@@ -222,6 +187,57 @@ func Build(paths []string, o Options) (*Plan, error) {
 		plan.Sequential = len(ordered)
 	}
 	return plan, nil
+}
+
+func Files(paths []string) ([]string, error) {
+	files, _, err := discover(paths, nil)
+	return files, err
+}
+
+func discover(paths []string, cfg *Config) ([]string, *Config, error) {
+	var files []string
+	for _, p := range paths {
+		st, err := os.Stat(p)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !st.IsDir() {
+			files = append(files, p)
+			continue
+		}
+		if cfg == nil {
+			for _, name := range []string{"config.yaml", "config.yml"} {
+				cp := filepath.Join(p, name)
+				if _, err := os.Stat(cp); err == nil {
+					c, err := LoadConfig(cp)
+					if err != nil {
+						return nil, nil, err
+					}
+					cfg = c
+					break
+				}
+			}
+		}
+		globs := []string{"*"}
+		if cfg != nil {
+			globs = cfg.Flows
+		}
+		found, err := glob(p, globs, cfg)
+		if err != nil {
+			return nil, nil, err
+		}
+		files = append(files, found...)
+	}
+	var unique []string
+	seen := map[string]bool{}
+	for _, file := range files {
+		abs, _ := filepath.Abs(file)
+		if !seen[abs] {
+			seen[abs] = true
+			unique = append(unique, file)
+		}
+	}
+	return unique, cfg, nil
 }
 
 func tagsPass(tags, include, exclude []string) bool {
