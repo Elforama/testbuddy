@@ -190,10 +190,6 @@ func TestMoreValueErrors(t *testing.T) {
 	runErrCases(t, hdr, []errCase{
 		{"assertVisible bad selector value", "- assertVisible: {width: x}\n", "expected a number", 3},
 		{"scrollUntilVisible bad settle", "- scrollUntilVisible: {element: X, waitToSettleTimeoutMs: x}\n", "expected a number", 3},
-		{"alias as a command", "- &b back\n- *b\n", "each command is a string or a single-key map", 4},
-	})
-	runErrCases(t, mdHdr, []errCase{
-		{"alias as a role block", "- bob: &b [back]\n- alice: *b\n", `expected commands for device "alice"`, 6},
 	})
 }
 

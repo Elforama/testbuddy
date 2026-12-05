@@ -83,7 +83,7 @@ func ParseCommands(dir string, data []byte) ([]*Command, error) {
 	if len(doc.Content) == 0 {
 		return nil, nil
 	}
-	n := doc.Content[0]
+	n := resolveAliases(doc.Content[0], map[*yaml.Node]bool{})
 	if n.Kind != yaml.SequenceNode {
 		n = &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{n}, Line: n.Line}
 	}
@@ -121,6 +121,10 @@ func (p *parser) parse(data []byte) (*Flow, error) {
 	f := &Flow{Path: p.file, Dir: p.dir}
 	for _, d := range docs {
 		f.DuplicateKeys = duplicateKeys(d, f.DuplicateKeys)
+	}
+	seen := map[*yaml.Node]bool{}
+	for i, d := range docs {
+		docs[i] = resolveAliases(d, seen)
 	}
 	if err := p.config(docs[0], &f.Config); err != nil {
 		return nil, err
@@ -449,6 +453,20 @@ func duplicateKeys(n *yaml.Node, out []DuplicateKey) []DuplicateKey {
 		out = duplicateKeys(c, out)
 	}
 	return out
+}
+
+func resolveAliases(n *yaml.Node, seen map[*yaml.Node]bool) *yaml.Node {
+	for n.Kind == yaml.AliasNode && n.Alias != nil {
+		n = n.Alias
+	}
+	if seen[n] {
+		return n
+	}
+	seen[n] = true
+	for i, c := range n.Content {
+		n.Content[i] = resolveAliases(c, seen)
+	}
+	return n
 }
 
 func levenshtein(a, b string) int {
