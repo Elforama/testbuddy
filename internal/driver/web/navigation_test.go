@@ -165,7 +165,7 @@ func TestSetPermissions(t *testing.T) {
 	}{
 		{"one", map[string]string{"camera": "allow", "microphone": "deny"}, map[string]string{"camera": "granted", "microphone": "denied"}},
 		{"case", map[string]string{"Location": "ALLOW"}, map[string]string{"geolocation": "granted"}},
-		{"group", map[string]string{"clipboard": "unset"}, map[string]string{"clipboard-read": "prompt", "clipboard-write": "prompt"}},
+		{"group", map[string]string{"clipboard": "unset"}, map[string]string{"clipboard-read": "prompt", "clipboard-write": "granted"}},
 		{"unknown", map[string]string{"camera": "deny", "unknown": "allow", "location": "sometimes"}, map[string]string{"camera": "denied"}},
 	}
 	for _, c := range cases {

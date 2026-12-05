@@ -168,6 +168,11 @@ func TestIssue522PermissionsInChrome(t *testing.T) {
 		}
 		return s
 	}
+	every := []string{"geolocation", "camera", "microphone", "notifications", "clipboard-read", "clipboard-write", "accelerometer", "gyroscope", "midi"}
+	fresh := map[string]string{}
+	for _, name := range every {
+		fresh[name] = state(name)
+	}
 	set := func(perms map[string]string) {
 		if err := d.SetPermissions(ctx, app, perms); err != nil {
 			t.Fatal(err)
@@ -186,7 +191,6 @@ func TestIssue522PermissionsInChrome(t *testing.T) {
 	if got := state("notifications"); got != "granted" {
 		t.Errorf("notifications is %q, want granted", got)
 	}
-	every := []string{"geolocation", "camera", "microphone", "notifications", "clipboard-read", "clipboard-write", "accelerometer", "gyroscope", "midi"}
 	set(map[string]string{"all": "allow"})
 	for _, name := range every {
 		if got := state(name); got != "granted" {
@@ -195,8 +199,8 @@ func TestIssue522PermissionsInChrome(t *testing.T) {
 	}
 	set(map[string]string{"all": "unset"})
 	for _, name := range every {
-		if got := state(name); got != "prompt" {
-			t.Errorf("after all: unset %s is %q, want prompt", name, got)
+		if got := state(name); got != fresh[name] {
+			t.Errorf("after all: unset %s is %q, want %q as in a fresh browser", name, got, fresh[name])
 		}
 	}
 }

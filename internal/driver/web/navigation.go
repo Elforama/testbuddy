@@ -153,13 +153,18 @@ var webPermissions = map[string][]string{
 	"sensors": {"accelerometer"}, "midi": {"midi"},
 }
 
-func webSetting(value string) string {
+var grantedInFreshChrome = map[string]bool{"clipboard-write": true, "accelerometer": true}
+
+func webSetting(permission, value string) string {
 	switch value {
 	case "allow", "always", "inuse", "whileinuse":
 		return "granted"
 	case "deny", "never":
 		return "denied"
 	case "unset":
+		if grantedInFreshChrome[permission] {
+			return "granted"
+		}
 		return "prompt"
 	}
 	return ""
@@ -182,8 +187,8 @@ func webSettings(perms map[string]string) map[string]string {
 	}
 	settings := map[string]string{}
 	for name, v := range values {
-		if setting := webSetting(v); setting != "" {
-			for _, p := range webPermissions[name] {
+		for _, p := range webPermissions[name] {
+			if setting := webSetting(p, v); setting != "" {
 				settings[p] = setting
 			}
 		}

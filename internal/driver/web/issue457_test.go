@@ -12,7 +12,7 @@ func TestIssue457NamedPermissionOverridesAll(t *testing.T) {
 		grant []string
 	}{
 		{"deny location", map[string]string{"all": "allow", "location": "deny"}, []string{"accelerometer", "camera", "clipboard-read", "clipboard-write", "microphone", "midi", "notifications"}},
-		{"unset clipboard", map[string]string{"ALL": "Allow", "Clipboard": "unset"}, []string{"accelerometer", "camera", "geolocation", "microphone", "midi", "notifications"}},
+		{"unset clipboard", map[string]string{"ALL": "Allow", "Clipboard": "unset"}, []string{"accelerometer", "camera", "clipboard-write", "geolocation", "microphone", "midi", "notifications"}},
 		{"allow camera", map[string]string{"all": "deny", "camera": "allow"}, []string{"camera"}},
 	}
 	for _, c := range cases {
