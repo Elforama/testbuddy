@@ -291,3 +291,23 @@ tags: [b]
 		t.Errorf("message: %q", ws[1].Message)
 	}
 }
+
+func TestIssue492AssertionInRunFlowFileCounts(t *testing.T) {
+	f := parse(t, header+`- launchApp
+- tapOn: "Sign in"
+- runFlow: outer.yaml
+`, "outer.yaml", "appId: com.app\n---\n- runFlow: check.yaml\n",
+		"check.yaml", "appId: com.app\n---\n- assertVisible: Welcome\n")
+	if got := codes(Flow(f)); got != "" {
+		t.Errorf("a flow whose nested runFlow file asserts got %q, want no warning", got)
+	}
+}
+
+func TestIssue492RunFlowFileWithoutAssertionStillWarns(t *testing.T) {
+	f := parse(t, header+`- launchApp
+- runFlow: steps.yaml
+`, "steps.yaml", "appId: com.app\n---\n- tapOn: Next\n")
+	if got := codes(Flow(f)); got != "missing_assertion" {
+		t.Errorf("got %q, want missing_assertion", got)
+	}
+}
