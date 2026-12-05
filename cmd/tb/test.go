@@ -691,24 +691,36 @@ func orDefault(s, d string) string {
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
+var retrySuffix = regexp.MustCompile(`-retry-[0-9]+$`)
+
 func nameDebugDirs(jobs []*orchestrate.Job) {
 	key := func(name string, j *orchestrate.Job) string { return strings.ToLower(name + shardSuffix(j)) }
 	base := make([]string, len(jobs))
-	groups := map[string][]int{}
+	keys := map[string]bool{}
 	for i, j := range jobs {
 		base[i] = safeDirName(j.Flow.Name())
-		k := key(base[i], j)
-		groups[k] = append(groups[k], i)
+		keys[key(base[i], j)] = true
+	}
+	group := make([]string, len(jobs))
+	groups := map[string][]int{}
+	for i, j := range jobs {
+		group[i] = key(base[i], j)
+		for k := group[i]; retrySuffix.MatchString(k); {
+			if k = retrySuffix.ReplaceAllString(k, ""); keys[k] {
+				group[i] = k
+			}
+		}
+		groups[group[i]] = append(groups[group[i]], i)
 	}
 	taken := map[string]bool{}
 	for i, j := range jobs {
-		if len(groups[key(base[i], j)]) == 1 {
+		if len(groups[group[i]]) == 1 {
 			j.DebugName = base[i]
 			taken[key(base[i], j)] = true
 		}
 	}
-	for i, j := range jobs {
-		g := groups[key(base[i], j)]
+	for i := range jobs {
+		g := groups[group[i]]
 		if len(g) == 1 || g[0] != i {
 			continue
 		}
