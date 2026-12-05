@@ -56,7 +56,6 @@ func keys(f *flow.Flow) []Warning {
 type linter struct {
 	out     []Warning
 	asserts bool
-	seen    map[*flow.Flow]bool
 }
 
 func (l *linter) commands(cmds []*flow.Command, top bool) {
@@ -128,41 +127,12 @@ func (l *linter) command(c *flow.Command, step int) {
 		l.commands(c.Parallel[role], false)
 	}
 	if c.SubFlow != nil && !l.asserts {
-		if l.seen == nil {
-			l.seen = map[*flow.Flow]bool{}
-		}
-		l.asserts = flowAsserts(c.SubFlow, l.seen)
+		sub := &linter{}
+		sub.commands(c.SubFlow.Config.OnFlowStart, false)
+		sub.commands(c.SubFlow.Commands, false)
+		sub.commands(c.SubFlow.Config.OnFlowComplete, false)
+		l.asserts = sub.asserts
 	}
-}
-
-func flowAsserts(f *flow.Flow, seen map[*flow.Flow]bool) bool {
-	if seen[f] {
-		return false
-	}
-	seen[f] = true
-	for _, cmds := range [][]*flow.Command{f.Config.OnFlowStart, f.Commands, f.Config.OnFlowComplete} {
-		if commandsAssert(cmds, seen) {
-			return true
-		}
-	}
-	return false
-}
-
-func commandsAssert(cmds []*flow.Command, seen map[*flow.Flow]bool) bool {
-	for _, c := range cmds {
-		if isAssertion(c.Name) || commandsAssert(c.Commands, seen) {
-			return true
-		}
-		for _, role := range c.ParallelOrder {
-			if commandsAssert(c.Parallel[role], seen) {
-				return true
-			}
-		}
-		if c.SubFlow != nil && flowAsserts(c.SubFlow, seen) {
-			return true
-		}
-	}
-	return false
 }
 
 type sel struct{ *flow.Selector }
