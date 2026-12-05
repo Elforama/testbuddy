@@ -498,6 +498,28 @@ func TestRetrySyntaxErrorNotRetried(t *testing.T) {
 	}
 }
 
+func TestIssue516RetryRepeatsDeviceError(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		attempts int
+	}{
+		{"device error", errors.New("the agent did not answer"), 3},
+		{"cancelled run", fmt.Errorf("stopApp: %w", context.Canceled), 1},
+		{"run deadline", fmt.Errorf("stopApp: %w", context.DeadlineExceeded), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeDriver{screen: static()}
+			f.fail("StopApp", tc.err)
+			res := runWith(t, f, quick, "- retry:\n    maxRetries: 2\n    commands:\n      - stopApp\n")
+			mustFail(t, res, tc.err.Error())
+			if n := len(f.called("StopApp")); n != tc.attempts {
+				t.Errorf("stopApp ran %d time(s), want %d", n, tc.attempts)
+			}
+		})
+	}
+}
+
 func TestRetryFile(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "flaky.yaml", "appId: app\nenv:\n  S: ${S || 'sd'}\nonFlowStart:\n  - inputText: start-${S}\nonFlowComplete:\n  - inputText: end\n---\n- evalScript: ${output.n = (output.n || 0) + 1}\n- assertTrue: ${output.n >= 2}")

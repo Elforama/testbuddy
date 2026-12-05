@@ -142,9 +142,9 @@ func (r *Runner) retry(ctx context.Context, c *flow.Command, f *flow.Flow) (Stat
 }
 
 func retryable(err error) bool {
-	if isFlowError(err) {
-		return true
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
 	}
 	var je *js.Error
-	return errors.As(err, &je) && !je.Syntax
+	return !errors.As(err, &je) || !je.Syntax
 }
