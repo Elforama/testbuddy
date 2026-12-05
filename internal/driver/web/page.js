@@ -385,12 +385,14 @@
     return el.getAttribute('aria-label') || labelsText(el);
   };
 
+  const shownValue = (el) => (el.type || '').toLowerCase() === 'password' ? '\u2022'.repeat(el.value.length) : el.value;
+
   const textOf = (el, tag) => {
     switch (tag) {
       case 'input': {
         const type = (el.type || '').toLowerCase();
         if (type === 'checkbox' || type === 'radio' || type === 'range') return shownControl(el) ? nameOf(el) : '';
-        return el.value || el.placeholder || el.getAttribute('aria-label') || '';
+        return shownValue(el) || el.placeholder || el.getAttribute('aria-label') || '';
       }
       case 'textarea':
         return el.value || el.placeholder || el.getAttribute('aria-label') || '';
@@ -492,7 +494,7 @@
       const label = el.getAttribute('aria-label');
       if (label) n.cd = label;
       if (el.placeholder) n.h = el.placeholder;
-      if (tag === 'input' || tag === 'textarea') n.v = el.value || '';
+      if (tag === 'input' || tag === 'textarea') n.v = shownValue(el) || '';
       else if (role === 'slider') n.v = el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow') || '';
       if (role) n.r = role;
       else if (type === 'range') n.r = 'slider';
