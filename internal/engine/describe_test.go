@@ -203,3 +203,20 @@ func TestDescribeHelpers(t *testing.T) {
 		t.Error("baseName")
 	}
 }
+
+func TestIssue520DescribeRetryShowsRetriesMade(t *testing.T) {
+	for _, tc := range []struct{ yaml, want string }{
+		{"retry: {maxRetries: 9, commands: [back]}", "Retry up to 3 times"},
+		{"retry: {maxRetries: 2.7, commands: [back]}", "Retry up to 2 times"},
+		{"retry: {maxRetries: 0, commands: [back]}", "Retry up to 0 times"},
+		{"retry: {maxRetries: '${N}', commands: [back]}", "Retry up to ${N} times"},
+	} {
+		cmds, err := flow.ParseCommands(t.TempDir(), []byte("- "+tc.yaml))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.yaml, err)
+		}
+		if got := Describe(cmds[0]); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.yaml, got, tc.want)
+		}
+	}
+}
