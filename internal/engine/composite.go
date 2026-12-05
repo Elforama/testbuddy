@@ -130,7 +130,7 @@ func (r *Runner) retry(ctx context.Context, c *flow.Command, f *flow.Flow) (Stat
 		if err == nil {
 			return "", nil
 		}
-		if !retryable(err) {
+		if !retryable(err) || ctx.Err() != nil || r.lost() {
 			return "", err
 		}
 		last = err

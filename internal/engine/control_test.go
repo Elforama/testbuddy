@@ -518,7 +518,20 @@ func TestIssue516RetryRepeatsDeviceError(t *testing.T) {
 			}
 		})
 	}
+	t.Run("lost driver", func(t *testing.T) {
+		f := &fakeDriver{screen: static()}
+		f.fail("StopApp", errors.New("the agent did not answer"))
+		res := runWith(t, lostDriver{f}, quick, "- retry:\n    maxRetries: 2\n    commands:\n      - stopApp\n")
+		mustFail(t, res, "the agent did not answer")
+		if n := len(f.called("StopApp")); n != 1 {
+			t.Errorf("stopApp ran %d time(s) on a lost device, want 1", n)
+		}
+	})
 }
+
+type lostDriver struct{ *fakeDriver }
+
+func (lostDriver) Lost() error { return errors.New("device gone") }
 
 func TestRetryFile(t *testing.T) {
 	dir := t.TempDir()
