@@ -115,7 +115,7 @@ func compile(pattern string) *regexp2.Regexp {
 	if re, ok := cached(pattern); ok {
 		return re
 	}
-	re, err := regexp2.Compile(`\A(?:`+pattern+`)\z`, reOpts)
+	re, err := compileAnchored(pattern)
 	if err != nil {
 		re = regexp2.MustCompile(`\A(?:`+regexp2.Escape(pattern)+`)\z`, reOpts)
 	}
@@ -152,8 +152,86 @@ func cacheLen() int {
 }
 
 func Compiles(pattern string) bool {
-	_, err := regexp2.Compile(`\A(?:`+pattern+`)\z`, reOpts)
+	_, err := compileAnchored(pattern)
 	return err == nil
+}
+
+func compileAnchored(pattern string) (*regexp2.Regexp, error) {
+	return regexp2.Compile(`\A(?:`+javaClasses(pattern)+`)\z`, reOpts)
+}
+
+const horizontalSpace = `\t   ᠎ -   　`
+
+var javaClassSets = map[string]string{
+	"Digit":   `\d`,
+	"Upper":   `\p{Lu}`,
+	"Lower":   `\p{Ll}`,
+	"Alpha":   `\p{L}`,
+	"Alnum":   `\p{L}\p{Nd}`,
+	"Punct":   `\p{P}\p{S}`,
+	"Space":   `\s`,
+	"IsLatin": `\p{Latin}`,
+}
+
+func javaClasses(pattern string) string {
+	if !strings.Contains(pattern, `\`) {
+		return pattern
+	}
+	var b strings.Builder
+	inSet := false
+	for i := 0; i < len(pattern); i++ {
+		c := pattern[i]
+		switch {
+		case c == '\\' && i+1 < len(pattern):
+			set, negated, n := javaClassAt(pattern[i+1:])
+			switch {
+			case n > 0 && inSet && !negated:
+				b.WriteString(set)
+			case n > 0 && !inSet && negated:
+				b.WriteString("[^" + set + "]")
+			case n > 0 && !inSet:
+				b.WriteString("[" + set + "]")
+			default:
+				b.WriteString(pattern[i : i+2])
+				i++
+				continue
+			}
+			i += n
+		case c == '[' && !inSet:
+			inSet = true
+			b.WriteByte(c)
+			if i+1 < len(pattern) && pattern[i+1] == '^' {
+				b.WriteByte('^')
+				i++
+			}
+			if i+1 < len(pattern) && pattern[i+1] == ']' {
+				b.WriteByte(']')
+				i++
+			}
+		case c == ']' && inSet:
+			inSet = false
+			b.WriteByte(c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+func javaClassAt(s string) (set string, negated bool, n int) {
+	switch s[0] {
+	case 'h', 'H':
+		return horizontalSpace, s[0] == 'H', 1
+	case 'p', 'P':
+		end := strings.IndexByte(s, '}')
+		if len(s) < 3 || s[1] != '{' || end < 0 {
+			return "", false, 0
+		}
+		if set, ok := javaClassSets[s[2:end]]; ok {
+			return set, s[0] == 'P', end + 1
+		}
+	}
+	return "", false, 0
 }
 
 func RegexMatches(pattern, s string) bool { return full(compile(pattern), s) }
