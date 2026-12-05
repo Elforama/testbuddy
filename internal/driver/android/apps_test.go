@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elforama/testbuddy/internal/driver"
+	"github.com/elforama/testbuddy/internal/flow"
 )
 
 func shAgent(t *testing.T, answers map[string]struct {
@@ -145,6 +146,28 @@ func TestLaunchAppLargeIntegerArgument(t *testing.T) {
 	}
 	script := a.shCmds()[1]
 	for _, want := range []string{"--el 'ts' 1700000000000", "--el 'n' 1099511627776"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("script lacks %q:\n%s", want, script)
+		}
+	}
+}
+
+func TestIssue509LaunchAppWholeNumberFromFlowIsInt(t *testing.T) {
+	f, err := flow.ParseBytes("f.yaml", []byte("appId: com.example.app\n---\n- launchApp:\n    arguments:\n      count: 3\n      big: 1099511627776\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{}
+	for _, a := range f.Commands[0].Arguments {
+		args[a.Key] = a.Value
+	}
+	a := shAgent(t, map[string]shAnswer{"resolve-activity": {resolveOut, 0}})
+	d := newDriver(t, a)
+	if err := d.LaunchApp(ctxT(t), "com.example.app", driver.LaunchOpts{Arguments: args}); err != nil {
+		t.Fatal(err)
+	}
+	script := a.shCmds()[1]
+	for _, want := range []string{"--ei 'count' 3", "--el 'big' 1099511627776"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
 		}
