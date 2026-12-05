@@ -125,9 +125,6 @@ func (r *Runner) exec(ctx context.Context, c *flow.Command, f *flow.Flow) (Statu
 		if err != nil {
 			return "", err
 		}
-		if text == "" {
-			return "", nil
-		}
 		return "", r.typeText(ctx, text)
 
 	case "inputRandomText", "inputRandomNumber", "inputRandomEmail", "inputRandomPersonName",
