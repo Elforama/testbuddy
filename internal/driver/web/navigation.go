@@ -114,6 +114,11 @@ func (d *Driver) LaunchApp(ctx context.Context, appID string, o driver.LaunchOpt
 			return err
 		}
 	}
+	if len(o.Permissions) > 0 {
+		if err := d.SetPermissions(ctx, appID, o.Permissions); err != nil {
+			return err
+		}
+	}
 	return d.navigate(ctx, appID)
 }
 
