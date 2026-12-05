@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"html"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -261,11 +262,12 @@ table{border-collapse:collapse;width:100%;margin-top:6px}td{padding:2px 6px;bord
 func linkFrom(dir, p string) string {
 	if dir != "" {
 		if rel, err := filepath.Rel(abs(dir), abs(p)); err == nil && !strings.HasPrefix(rel, "..") {
-			return filepath.ToSlash(rel)
+			p = rel
 		}
 	}
+	u := url.URL{Path: filepath.ToSlash(p)}
 	if filepath.IsAbs(p) {
-		return "file://" + filepath.ToSlash(p)
+		u.Scheme = "file"
 	}
-	return filepath.ToSlash(p)
+	return u.String()
 }
