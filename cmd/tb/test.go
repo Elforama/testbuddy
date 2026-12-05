@@ -190,6 +190,11 @@ func startFrom(plan *workspace.Plan, n int) error {
 }
 
 func checkRunFlags(a *args) error {
+	switch strings.ToLower(strings.ReplaceAll(a.str("format"), "_", "-")) {
+	case "", "junit", "html", "html-detailed", "noop":
+	default:
+		return fmt.Errorf("--format %q: use one of junit, html, html-detailed, noop", a.str("format"))
+	}
 	if a.flag("annotate") && !a.flag("record") {
 		return fmt.Errorf("--annotate is for recordings: use it with --record")
 	}
