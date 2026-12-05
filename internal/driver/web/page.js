@@ -416,10 +416,12 @@
       case 'select':
         return Array.from(el.selectedOptions || []).map((o) => o.text).join(', ');
     }
+    return null;
+  };
+  const ownText = (el) => {
     let own = '';
     for (const n of el.childNodes) own += ownPiece(n);
-    if (!own.trim()) return '';
-    return clean(inlineText(el));
+    return clean(own);
   };
 
   const idOf = (el) => {
@@ -505,7 +507,12 @@
       if ((tag === 'input' || tag === 'textarea') && !el.value && el.placeholder) f |= 2048;
       f |= 4096;
       const n = { d: depth, b: [Math.round(r.left + ox), Math.round(r.top + oy), Math.round(r.right + ox), Math.round(r.bottom + oy)], c: type ? tag + ':' + type : tag, f };
-      const t = textOf(el, tag);
+      let t = textOf(el, tag);
+      if (t === null) {
+        const own = ownText(el);
+        t = own ? clean(inlineText(el)) : '';
+        if (own !== t) n.ot = own;
+      }
       if (t) n.t = t;
       const id = idOf(el);
       if (id) n.id = id;
