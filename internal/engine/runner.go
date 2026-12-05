@@ -87,6 +87,7 @@ type Runner struct {
 	inputTarget        *driver.ActionTarget
 	lastInteraction    time.Time
 	step               *stepClock
+	stepValues         map[string]string
 	unsettled          time.Duration
 	fresh              bool
 	firstRead          bool
@@ -304,7 +305,18 @@ func (r *Runner) eval(s string) (string, error) {
 	if !strings.Contains(s, "${") {
 		return s, nil
 	}
-	return r.jsEngine().Interpolate(s, r.scope())
+	e, sc := r.jsEngine(), r.scope()
+	return js.InterpolateWith(s, func(expr string) (string, error) {
+		v, err := e.Eval(expr, sc)
+		if err != nil {
+			return "", err
+		}
+		out := js.Display(v)
+		if r.stepValues != nil {
+			r.stepValues[expr] = out
+		}
+		return out, nil
+	})
 }
 
 type FlowResult struct {
@@ -554,8 +566,9 @@ func (r *Runner) runCommand(ctx context.Context, c *flow.Command, f *flow.Flow) 
 	if actsForDialogs(c) {
 		r.markDialogs()
 	}
-	outer := r.step
+	outer, outerValues := r.step, r.stepValues
 	r.step = &stepClock{start: start}
+	r.stepValues = map[string]string{}
 	pending := r.firstRead
 	r.firstRead = false
 	status, err := r.execUnder(ctx, c, f)
@@ -583,6 +596,7 @@ func (r *Runner) runCommand(ctx context.Context, c *flow.Command, f *flow.Flow) 
 		r.lastInteraction = time.Now()
 	}
 	final := r.evaluatedDesc(c, desc)
+	r.stepValues = outerValues
 	r.timelineEnd(ctx, step, c, final, status, err)
 	r.opts.Reporter.Event(Event{Device: r.opts.Role, Cmd: c, Desc: final, Depth: r.depth, Status: status, Err: err, Elapsed: time.Since(start)})
 	if err != nil {
@@ -611,10 +625,13 @@ func (r *Runner) evaluatedDesc(c *flow.Command, desc string) string {
 	case "evalScript", "runScript", "assertTrue", "repeat", "retry", "runFlow", "extendedWaitUntil":
 		return desc
 	}
-	if v, err := r.jsEngine().Interpolate(desc, r.scope()); err == nil {
-		return v
-	}
-	return desc
+	v, _ := js.InterpolateWith(desc, func(expr string) (string, error) {
+		if used, ok := r.stepValues[expr]; ok {
+			return used, nil
+		}
+		return "${" + expr + "}", nil
+	})
+	return v
 }
 
 func selOptional(c *flow.Command) bool {

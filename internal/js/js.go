@@ -275,6 +275,16 @@ func (e *Engine) RunScript(src, dir string, sc *Scope) error {
 }
 
 func (e *Engine) Interpolate(s string, sc *Scope) (string, error) {
+	return InterpolateWith(s, func(expr string) (string, error) {
+		v, err := e.Eval(expr, sc)
+		if err != nil {
+			return "", err
+		}
+		return Display(v), nil
+	})
+}
+
+func InterpolateWith(s string, eval func(expr string) (string, error)) (string, error) {
 	if !strings.Contains(s, "${") {
 		return s, nil
 	}
@@ -310,11 +320,11 @@ func (e *Engine) Interpolate(s string, sc *Scope) (string, error) {
 		}
 		b.WriteString(s[i:j])
 		if strings.TrimSpace(expr) != "" {
-			v, err := e.Eval(expr, sc)
+			v, err := eval(expr)
 			if err != nil {
 				return "", err
 			}
-			b.WriteString(Display(v))
+			b.WriteString(v)
 		}
 		i = close + 1
 	}
