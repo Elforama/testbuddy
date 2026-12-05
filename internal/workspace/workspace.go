@@ -253,13 +253,17 @@ func glob(dir string, patterns []string, cfg *Config) ([]string, error) {
 	if len(inc) == 0 {
 		return nil, fmt.Errorf("the workspace flows list has only exclusions")
 	}
+	root := dir
+	if st, err := os.Lstat(dir); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		root = dir + string(filepath.Separator)
+	}
 	var out []string
-	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			if path != dir && strings.HasPrefix(d.Name(), ".") && d.Name() != ".tb" && d.Name() != legacy.FlowsFolder() {
+			if path != root && strings.HasPrefix(d.Name(), ".") && d.Name() != ".tb" && d.Name() != legacy.FlowsFolder() {
 				return filepath.SkipDir
 			}
 			return nil
