@@ -438,20 +438,18 @@ func (s *Service) connect(ctx context.Context, info device.Info, name, owner str
 		s.mu.Unlock()
 		return d, nil
 	}
-	if info.Platform == device.Web {
-		if opening := s.opening[info.Serial]; opening != nil {
-			s.mu.Unlock()
-			select {
-			case <-opening:
-				return s.connect(ctx, info, name, owner)
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
+	if opening := s.opening[info.Serial]; opening != nil {
+		s.mu.Unlock()
+		select {
+		case <-opening:
+			return s.connect(ctx, info, name, owner)
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
-		opened := make(chan struct{})
-		s.opening[info.Serial] = opened
-		defer s.doneOpening(info.Serial, opened)
 	}
+	opened := make(chan struct{})
+	s.opening[info.Serial] = opened
+	defer s.doneOpening(info.Serial, opened)
 	s.mu.Unlock()
 	var lock *devlock.Lock
 	if info.Platform != device.Web {
