@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,7 +137,7 @@ type view struct {
 
 type video struct {
 	ID    int
-	Src   string
+	Src   template.URL
 	Label string
 }
 
@@ -311,16 +312,17 @@ func build(rec recording) view {
 	return v
 }
 
-func href(dir, path string) string {
+func href(dir, path string) template.URL {
 	if dir != "" {
 		if rel, err := filepath.Rel(dir, path); err == nil && !strings.HasPrefix(rel, "..") {
-			return filepath.ToSlash(rel)
+			path = rel
 		}
 	}
+	u := url.URL{Path: filepath.ToSlash(path)}
 	if filepath.IsAbs(path) {
-		return "file://" + filepath.ToSlash(path)
+		u.Scheme = "file"
 	}
-	return filepath.ToSlash(path)
+	return template.URL(u.String())
 }
 
 func frames(s *Step, shots map[int]*Shot, gestures map[int]*Gesture) []frame {
