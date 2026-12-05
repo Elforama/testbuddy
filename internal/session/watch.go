@@ -42,9 +42,9 @@ func (s *Service) watch(ctx context.Context, req daemon.Request, send func(daemo
 	read := func(lockFailed string, fresh bool) (*look.Listing, *daemon.Response) {
 		var err error
 		if prevRead {
-			err = s.lockFor(d, what, false, nil)
+			err = s.lockFor(ctx, d, what, false, nil)
 		} else {
-			err = s.lockOpen(d, req, send)
+			err = s.lockOpen(ctx, d, req, send)
 		}
 		prevRead = true
 		if err != nil {

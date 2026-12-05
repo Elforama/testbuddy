@@ -68,7 +68,7 @@ func (s *Service) applog(ctx context.Context, req daemon.Request, send func(daem
 	if err != nil {
 		return fail(2, "%v", err)
 	}
-	if err := s.lockOpen(d, req, send); err != nil {
+	if err := s.lockOpen(ctx, d, req, send); err != nil {
 		return fail(1, "%v", err)
 	}
 	defer d.mu.Unlock()
