@@ -202,10 +202,10 @@ func TestSetLocation(t *testing.T) {
 
 func TestTravel(t *testing.T) {
 	c := step(t, "- travel:\n    points:\n      - \"52.37, 4.89\"\n      - \"-33.86,151.21\"\n    speed: 7.5\n")
-	if !reflect.DeepEqual(c.Points, [][2]float64{{52.37, 4.89}, {-33.86, 151.21}}) || c.TravelSpeed != "7.5" {
+	if !reflect.DeepEqual(c.Points, []string{"52.37, 4.89", "-33.86,151.21"}) || c.TravelSpeed != "7.5" {
 		t.Errorf("%+v %v", c.Points, c.TravelSpeed)
 	}
-	if c := step(t, "- travel: {points: [\"90,180\", \"-90,-180\", \"0,0\", \" -0 , 180.0 \"]}\n"); !reflect.DeepEqual(c.Points, [][2]float64{{90, 180}, {-90, -180}, {0, 0}, {0, 180}}) {
+	if c := step(t, "- travel: {points: [\"90,180\", \"-90,-180\", \"0,0\", \" -0 , 180.0 \"]}\n"); !reflect.DeepEqual(c.Points, []string{"90,180", "-90,-180", "0,0", " -0 , 180.0 "}) {
 		t.Errorf("edge points: %v", c.Points)
 	}
 	if c := step(t, "- travel: {points: [\"1,2\"]}\n"); c.TravelSpeed != "" {
@@ -236,6 +236,17 @@ func TestTravel(t *testing.T) {
 		{"point longitude below -180", "- travel: {points: [\"1,-180.01\"]}\n", `invalid longitude "-180.01"`, 3},
 		{"unknown key", "- travel: {points: [\"1,2\"], mode: walk}\n", `"mode" is not an option of travel`, 3},
 	})
+}
+
+func TestIssue517TravelPointsWithScripts(t *testing.T) {
+	src := "appId: app\nenv:\n  LAT: \"52.52\"\n  LON: \"13.40\"\n---\n- travel:\n    points:\n      - \"${LAT},${LON}\"\n      - \"52.53,13.41\"\n"
+	f, err := ParseBytes(t.TempDir()+"/flow.yaml", []byte(src))
+	if err != nil {
+		t.Fatalf("travel with variables in its points is rejected: %v", err)
+	}
+	if got := f.Commands[0].Points; !reflect.DeepEqual(got, []string{"${LAT},${LON}", "52.53,13.41"}) {
+		t.Errorf("points %v", got)
+	}
 }
 
 func TestSetOrientation(t *testing.T) {

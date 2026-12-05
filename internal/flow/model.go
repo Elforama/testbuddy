@@ -172,7 +172,7 @@ type Command struct {
 	Threshold string
 
 	Latitude, Longitude string
-	Points              [][2]float64
+	Points              []string
 	TravelSpeed         string
 
 	Files []string
