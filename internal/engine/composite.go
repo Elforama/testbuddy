@@ -29,6 +29,14 @@ func (r *Runner) runFlowCmd(ctx context.Context, c *flow.Command, f *flow.Flow) 
 		if err := r.define(sub.Config.Env); err != nil {
 			return "", err
 		}
+		if sub.Config.AppID != "" {
+			appID, err := r.eval(sub.Config.AppID)
+			if err != nil {
+				return "", err
+			}
+			defer func(parent string) { r.appID = parent }(r.appID)
+			r.appID = appID
+		}
 		var err error
 		if len(sub.Config.OnFlowStart) > 0 {
 			err = r.runList(ctx, sub.Config.OnFlowStart, sub, nil)
