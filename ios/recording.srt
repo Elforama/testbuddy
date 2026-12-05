@@ -1,0 +1,144 @@
+1
+00:00:01,526 --> 00:01:09,685
+Launch app "dev.testbuddy.bench"
+
+2
+00:01:09,685 --> 00:01:11,034
+Tap on id: scenario_journey
+
+3
+00:01:11,034 --> 00:01:13,412
+Tap on id: login
+
+4
+00:01:13,412 --> 00:01:13,446
+Assert that "Enter a username and password" is visible
+
+5
+00:01:13,446 --> 00:01:14,991
+Tap on id: username
+
+6
+00:01:14,991 --> 00:01:16,010
+Input text buddy
+
+7
+00:01:16,010 --> 00:01:17,279
+Tap on id: password
+
+8
+00:01:17,279 --> 00:01:18,280
+Input text secret
+
+9
+00:01:18,280 --> 00:01:19,412
+Tap on id: login
+
+10
+00:01:19,412 --> 00:01:20,121
+Assert that "Welcome, buddy" is visible
+
+11
+00:01:20,121 --> 00:01:21,757
+Tap on "Item 3"
+
+12
+00:01:21,757 --> 00:01:21,805
+Assert that "Item 3 details" is visible
+
+13
+00:01:21,805 --> 00:01:21,828
+Assert that "4.8 stars" is visible
+
+14
+00:01:21,828 --> 00:01:23,071
+Tap on id: add_to_cart
+
+15
+00:01:23,071 --> 00:01:24,267
+Tap on id: add_to_cart
+
+16
+00:01:24,267 --> 00:01:24,323
+Assert that "In cart: 2" is visible
+
+17
+00:01:24,323 --> 00:01:25,474
+Tap on id: back
+
+18
+00:01:25,474 --> 00:01:25,579
+Assert that "Cart: 2" is visible
+
+19
+00:01:25,579 --> 00:01:28,758
+Scroll DOWN until "Item 30" is visible
+
+20
+00:01:28,758 --> 00:01:29,950
+Tap on "Item 30"
+
+21
+00:01:29,950 --> 00:01:29,994
+Assert that "Item 30 details" is visible
+
+22
+00:01:29,994 --> 00:01:31,195
+Tap on id: back
+
+23
+00:01:31,195 --> 00:01:32,531
+Scroll DOWN until id: load_more is visible
+
+24
+00:01:32,531 --> 00:01:33,703
+Tap on id: load_more
+
+25
+00:01:33,703 --> 00:01:35,475
+Scroll DOWN until "Item 45" is visible
+
+26
+00:01:35,475 --> 00:01:36,667
+Tap on id: open_live
+
+27
+00:01:36,667 --> 00:01:36,723
+Assert that "Tapped 0" is visible
+
+28
+00:01:36,723 --> 00:01:37,991
+Tap on id: tap_me
+
+29
+00:01:37,991 --> 00:01:39,224
+Tap on id: tap_me
+
+30
+00:01:39,224 --> 00:01:40,482
+Tap on id: tap_me
+
+31
+00:01:40,482 --> 00:01:40,524
+Assert that "Tapped 3" is visible
+
+32
+00:01:40,524 --> 00:01:41,747
+Tap on id: notify_switch
+
+33
+00:01:41,747 --> 00:01:41,778
+Assert that "Notifications on" is visible
+
+34
+00:01:41,778 --> 00:01:42,900
+Tap on id: back
+
+35
+00:01:42,900 --> 00:01:42,982
+Assert that "Cart: 2" is visible
+
+36
+00:01:42,982 --> 00:01:43,400
+Tap on id: logout
+
