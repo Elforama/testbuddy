@@ -23,10 +23,14 @@ func (p *parser) selector(n *yaml.Node) (*Selector, *mapView, error) {
 	m := p.mapOf(n)
 	s := &Selector{}
 	var err error
-	s.Text = m.str("text")
-	s.ID = m.str("id")
-	s.Index = m.str("index")
-	s.CSS = m.str("css")
+	for _, f := range []struct {
+		k string
+		p *string
+	}{{"text", &s.Text}, {"id", &s.ID}, {"index", &s.Index}, {"css", &s.CSS}} {
+		if *f.p, err = p.selectorText(m, f.k); err != nil {
+			return nil, nil, err
+		}
+	}
 	if s.Width, err = m.intPtr("width"); err != nil {
 		return nil, nil, err
 	}
@@ -45,6 +49,9 @@ func (p *parser) selector(n *yaml.Node) (*Selector, *mapView, error) {
 		}
 	}
 	if t := m.get("traits"); t != nil && !isNull(t) {
+		if t.Kind != yaml.ScalarNode {
+			return nil, nil, p.errf(t, "selector field traits must be a single value, not a list or map")
+		}
 		for _, w := range strings.Fields(t.Value) {
 			w = strings.ToLower(strings.ReplaceAll(w, "_", "-"))
 			if w != "text" && w != "square" && w != "long-text" {
@@ -98,6 +105,14 @@ func (p *parser) selector(n *yaml.Node) (*Selector, *mapView, error) {
 		s.Optional, _ = p.parseBool(o)
 	}
 	return s, m, nil
+}
+
+func (p *parser) selectorText(m *mapView, k string) (string, error) {
+	v := m.get(k)
+	if v != nil && v.Kind != yaml.ScalarNode {
+		return "", p.errf(v, "selector field %s must be a single value, not a list or map", k)
+	}
+	return scalarOr(v, ""), nil
 }
 
 func (p *parser) nestedSelector(n *yaml.Node, where string) (*Selector, error) {

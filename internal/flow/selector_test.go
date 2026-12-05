@@ -2,6 +2,7 @@ package flow
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -212,5 +213,30 @@ func TestHasCriteria(t *testing.T) {
 				t.Errorf("HasCriteria() = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestIssue491NonScalarSelectorFieldIsRejected(t *testing.T) {
+	for _, tc := range []struct{ body, field string }{
+		{"- tapOn: {text: [Save, Done]}\n", "text"},
+		{"- tapOn: {id: {regex: save_.*}}\n", "id"},
+		{"- assertVisible: {text: {value: Welcome}}\n", "text"},
+		{"- tapOn: {below: {text: [Save]}}\n", "text"},
+	} {
+		_, err := parse(t, "appId: com.x\n---\n"+tc.body)
+		if err == nil {
+			t.Errorf("%q: parsed without error; want an error naming %q", tc.body, tc.field)
+			continue
+		}
+		if !strings.Contains(err.Error(), tc.field) {
+			t.Errorf("%q: error %q does not name the field %q", tc.body, err, tc.field)
+		}
+	}
+}
+
+func TestIssue491NullSelectorFieldStillAllowed(t *testing.T) {
+	s := step(t, "- tapOn: {text: OK, id: ~}\n").Selector
+	if s.Text != "OK" || s.ID != "" {
+		t.Errorf("selector = %+v", s)
 	}
 }
