@@ -200,8 +200,8 @@ var keyCodes = map[string]int{
 	"remote dpad center": 23, "remote media play pause": 85, "remote media stop": 86,
 	"remote media next": 87, "remote media previous": 88, "remote media rewind": 89,
 	"remote media fast forward": 90, "remote system navigation up": 280, "remote system navigation down": 281,
-	"remote button a": 96, "remote button b": 97, "remote menu": 82, "remote tv input": 178,
-	"remote tv input hdmi 1": 243, "remote tv input hdmi 2": 244, "remote tv input hdmi 3": 245,
+	"remote button a": 96, "remote button b": 97, "remote menu": 82, "tv input": 178,
+	"tv input hdmi 1": 243, "tv input hdmi 2": 244, "tv input hdmi 3": 245,
 }
 
 func KeyCode(key string) (int, bool) {
