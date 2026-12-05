@@ -110,6 +110,7 @@ func JUnit(suites []Suite) ([]byte, error) {
 	for _, s := range suites {
 		xs := xmlSuite{Name: s.Name, Device: s.Device, Tests: len(s.Flows), Timestamp: s.Start.Format("2006-01-02T15:04:05")}
 		var total time.Duration
+		manyDevices := spansDevices(s.Flows)
 		for _, f := range s.Flows {
 			total += f.Duration
 			id, class := f.Name, f.Name
@@ -121,6 +122,9 @@ func JUnit(suites []Suite) ([]byte, error) {
 			}
 			c := xmlCase{ID: id, Name: f.Name, Classname: class, File: rel(f.File), Time: secs(f.Duration),
 				Timestamp: f.Start.Format("2006-01-02T15:04:05"), Status: f.Status}
+			if manyDevices {
+				c.Name = fmt.Sprintf("%s [%s]", f.Name, f.Device)
+			}
 			var props []xmlProperty
 			keys := make([]string, 0, len(f.Properties))
 			for k := range f.Properties {
@@ -171,6 +175,15 @@ func JUnit(suites []Suite) ([]byte, error) {
 		return nil, err
 	}
 	return append([]byte("<?xml version='1.0' encoding='UTF-8'?>\n"), append(out, '\n')...), nil
+}
+
+func spansDevices(flows []Flow) bool {
+	for _, f := range flows {
+		if f.Device != flows[0].Device {
+			return true
+		}
+	}
+	return false
 }
 
 func rel(p string) string {
