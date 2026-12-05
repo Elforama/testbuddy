@@ -1,6 +1,16 @@
 package flow
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestIssue490SelfReferencingAliasIsAnError(t *testing.T) {
+	_, err := parse(t, "appId: com.x\n---\n- &c {repeat: {times: 1, commands: [*c]}}\n")
+	if err == nil || !strings.Contains(err.Error(), "alias *c refers to a node that contains it") {
+		t.Fatalf("err = %v, want an error naming alias *c", err)
+	}
+}
 
 func TestIssue490AliasedScalarInSelector(t *testing.T) {
 	f, err := parse(t, `appId: com.x
