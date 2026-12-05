@@ -452,7 +452,19 @@
         let doc = null;
         try { doc = el.contentDocument; } catch (e) {}
         if (doc && doc.body) {
-          visit(doc.body, depth, ox + cx, oy + cy);
+          const box = [Math.round(r.left + ox), Math.round(r.top + oy), Math.round(r.right + ox), Math.round(r.bottom + oy)];
+          const host = { d: depth, b: box, c: 'iframe', f: 4096 | 2 };
+          out.push(host);
+          nodes.push(el);
+          const first = out.length;
+          visit(doc.body, depth + 1, ox + cx, oy + cy);
+          for (let i = first; i < out.length; i++) {
+            const b = out[i].b;
+            if (b[2] > b[0] && b[3] > b[1] && (b[0] < box[0] || b[1] < box[1] || b[2] > box[2] || b[3] > box[3])) {
+              host.f |= 8;
+              break;
+            }
+          }
         } else if (el.src) {
           out.push({ d: depth, b: [Math.round(r.left + ox), Math.round(r.top + oy), Math.round(r.right + ox), Math.round(r.bottom + oy)],
             c: 'iframe', f: 4096 | 2, frame: { src: el.src, x: Math.round(cx + ox), y: Math.round(cy + oy) } });
