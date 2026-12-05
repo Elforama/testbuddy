@@ -78,6 +78,7 @@ type Runner struct {
 	envStack   []map[string]string
 	copied     *string
 	appID      string
+	pinnedApp  bool
 	hinted     map[string]bool
 	hints      []string
 	dialogMark int
@@ -457,7 +458,10 @@ func (r *Runner) ScopeEnv(batches ...[]flow.KV) (func(), error) {
 
 func (r *Runner) Eval(s string) (string, error) { return r.eval(s) }
 
-func (r *Runner) SetAppID(id string) { r.appID = id }
+func (r *Runner) SetAppID(id string) {
+	r.appID = id
+	r.pinnedApp = true
+}
 
 func (r *Runner) RunList(ctx context.Context, cmds []*flow.Command, f *flow.Flow) error {
 	return r.runList(ctx, cmds, f, nil)

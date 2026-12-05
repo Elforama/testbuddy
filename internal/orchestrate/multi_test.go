@@ -3,6 +3,7 @@ package orchestrate
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -266,6 +267,33 @@ devices:
 		t.Fatal(res.Err)
 	}
 	if !reflect.DeepEqual(a.Launched(), []string{"com.alice"}) || !reflect.DeepEqual(b.Launched(), []string{"com.shared"}) {
+		t.Errorf("alice launched %v, bob %v", a.Launched(), b.Launched())
+	}
+}
+
+func TestIssue489RoleAppIDAppliesInsideSubflowFile(t *testing.T) {
+	a, b, drivers := pair()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "login.yaml"), []byte("appId: com.alice\n---\n- launchApp\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := flow.ParseBytes(filepath.Join(dir, "multi.yaml"), []byte(`appId: com.shared
+devices:
+  alice: { appId: com.alice }
+  bob: { appId: com.bob }
+---
+- alice: [{runFlow: login.yaml}]
+- bob: [{runFlow: login.yaml}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res MultiResult
+	within(t, 10*time.Second, func() { res = RunMulti(context.Background(), f, drivers, baseOpts(t)) })
+	if res.Status != engine.Passed {
+		t.Fatal(res.Err)
+	}
+	if !reflect.DeepEqual(a.Launched(), []string{"com.alice"}) || !reflect.DeepEqual(b.Launched(), []string{"com.bob"}) {
 		t.Errorf("alice launched %v, bob %v", a.Launched(), b.Launched())
 	}
 }

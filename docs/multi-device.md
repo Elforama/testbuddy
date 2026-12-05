@@ -62,7 +62,7 @@ Run it like any flow: `tb test chat.yaml` (no `-p`: its roles name their platfor
 
 | What | How it works |
 |---|---|
-| `devices:` | Names the roles. A role is a platform name (`bob: android`) or a map with `platform`, `device`, `appId`, `env`. A web role's `appId` is its URL; each web role gets its own browser. A role cannot be named like a command. |
+| `devices:` | Names the roles. A role is a platform name (`bob: android`) or a map with `platform`, `device`, `appId`, `env`. A role's `appId` applies inside its sub-flow files too, over their own `appId`. A web role's `appId` is its URL; each web role gets its own browser. A role cannot be named like a command. |
 | `- <role>: [commands]` | Runs flow commands on that device, in order. A single command works too: `- bob: { assertVisible: Hi }`. |
 | `parallel:` | Maps roles to command lists that run at the same time. It waits for all; the first failure stops the others. |
 | `signal: name` / `waitForSignal: name` | Sync devices. Usable anywhere inside a role's commands, including sub-flows. |

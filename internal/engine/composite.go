@@ -29,7 +29,7 @@ func (r *Runner) runFlowCmd(ctx context.Context, c *flow.Command, f *flow.Flow) 
 		if err := r.define(sub.Config.Env); err != nil {
 			return "", err
 		}
-		if sub.Config.AppID != "" {
+		if sub.Config.AppID != "" && !r.pinnedApp {
 			appID, err := r.eval(sub.Config.AppID)
 			if err != nil {
 				return "", err
