@@ -87,7 +87,7 @@ func (d *Driver) LaunchApp(ctx context.Context, appID string, o driver.LaunchOpt
 		case int:
 			args = append(args, intExtra(k, int64(t))...)
 		case int64:
-			args = append(args, "--el", shellQuote(k), strconv.FormatInt(t, 10))
+			args = append(args, intExtra(k, t)...)
 		case float64:
 			if t == math.Trunc(t) && math.Abs(t) < 1<<63 {
 				args = append(args, intExtra(k, int64(t))...)
