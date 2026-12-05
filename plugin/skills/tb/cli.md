@@ -82,7 +82,7 @@ execution order); see [flows.md](flows.md#workspaces).
 tb test flows/checkout.yaml -d emulator-5554 --record --annotate --debug-output pr-video
 ```
 
-The video is `pr-video/<flow name>/recording.mp4` (also under `videos` in `--json`). Use both
+The video is `pr-video/<run timestamp>/<flow name>/recording.mp4` (also under `videos` in `--json`). Use both
 options together: `--annotate` without `--record` is refused (exit 2). `--annotate` holds each
 tap's result on screen about a second, draws a ring where each touch landed and names each step
 in a band below the app; it needs `ffmpeg` on PATH (without it the plain recording is kept and
