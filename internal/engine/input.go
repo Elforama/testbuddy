@@ -11,6 +11,9 @@ import (
 )
 
 func (r *Runner) typeText(ctx context.Context, text string) error {
+	if text == "" {
+		return nil
+	}
 	if err := r.ensureRequestedInputTarget(ctx); err != nil {
 		return err
 	}

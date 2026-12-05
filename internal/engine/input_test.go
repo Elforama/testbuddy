@@ -29,7 +29,7 @@ func TestInputText(t *testing.T) {
 func TestIssue510EmptyInputTextIsANoOp(t *testing.T) {
 	f := &fakeDriver{screen: static()}
 	f.fail("TypeText", errors.New(`type: missing string "text"`))
-	mustPass(t, runWith(t, f, quick, "- inputText: \"\"\n- inputText: \"${''}\""))
+	mustPass(t, runWith(t, f, quick, "- inputText: \"\"\n- inputText: \"${''}\"\n- setClipboard: \"\"\n- pasteText"))
 	if len(f.typed) != 0 {
 		t.Errorf("typed %q, want no typing", f.typed)
 	}
