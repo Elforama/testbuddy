@@ -721,8 +721,13 @@ func mapCover(a *args, m *appmap.Map) int {
 		fmt.Fprintln(os.Stderr, "usage: tb map cover <flows or folders...> [--json]")
 		return 2
 	}
+	files, err := checkFiles(a.pos)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	var flows []*flow.Flow
-	for _, file := range checkFiles(a.pos) {
+	for _, file := range files {
 		f, err := flow.ParseFile(file)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)

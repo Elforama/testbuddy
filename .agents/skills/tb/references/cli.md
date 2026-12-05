@@ -51,7 +51,9 @@ Not with `--device`, shards, a multi-device flow, or on CI (`CI` / `TB_CI` set).
 | `--quiet` | Print only failures and the summary. |
 
 `tb check <flows or folders...>` parses flows (and the sub-flows they run) without a device; a
-folder means every .yaml in it and its sub-folders but `config.yaml`. `--lint` also lists
+folder is searched the same way as `tb test` (the `flows` globs of its `config.yaml`, top level
+by default; hidden folders and YAML files that are not flows skipped). No arguments, a missing
+path or a folder with no flows exits 2. `--lint` also lists
 fragile steps under each flow (`  ! :7 coordinate_tap: …`): `coordinate_tap`,
 `coordinate_swipe`, `indexed_selector`, `regex_text` (text such as `"Sign in?"` read as a
 regex that matches more than written; escape it `'Sign in\?'`), `optional_assertion`,
