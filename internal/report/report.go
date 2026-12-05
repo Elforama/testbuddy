@@ -110,21 +110,22 @@ func JUnit(suites []Suite) ([]byte, error) {
 	for _, s := range suites {
 		xs := xmlSuite{Name: s.Name, Device: s.Device, Tests: len(s.Flows), Timestamp: s.Start.Format("2006-01-02T15:04:05")}
 		var total time.Duration
-		manyDevices := spansDevices(s.Flows)
+		shared := namesOnManyDevices(s.Flows)
 		for _, f := range s.Flows {
 			total += f.Duration
-			id, class := f.Name, f.Name
+			id, class, name := f.Name, f.Name, f.Name
+			if shared[f.Name] && f.Device != "" {
+				name = fmt.Sprintf("%s [%s]", f.Name, f.Device)
+				id = name
+			}
 			if v := f.Properties["junitId"]; v != "" {
 				id = v
 			}
 			if v := f.Properties["junitClassname"]; v != "" {
 				class = v
 			}
-			c := xmlCase{ID: id, Name: f.Name, Classname: class, File: rel(f.File), Time: secs(f.Duration),
+			c := xmlCase{ID: id, Name: name, Classname: class, File: rel(f.File), Time: secs(f.Duration),
 				Timestamp: f.Start.Format("2006-01-02T15:04:05"), Status: f.Status}
-			if manyDevices {
-				c.Name = fmt.Sprintf("%s [%s]", f.Name, f.Device)
-			}
 			var props []xmlProperty
 			keys := make([]string, 0, len(f.Properties))
 			for k := range f.Properties {
@@ -177,13 +178,24 @@ func JUnit(suites []Suite) ([]byte, error) {
 	return append([]byte("<?xml version='1.0' encoding='UTF-8'?>\n"), append(out, '\n')...), nil
 }
 
-func spansDevices(flows []Flow) bool {
+func namesOnManyDevices(flows []Flow) map[string]bool {
+	devices := map[string]map[string]bool{}
 	for _, f := range flows {
-		if f.Device != flows[0].Device {
-			return true
+		if f.Device == "" {
+			continue
+		}
+		if devices[f.Name] == nil {
+			devices[f.Name] = map[string]bool{}
+		}
+		devices[f.Name][f.Device] = true
+	}
+	shared := map[string]bool{}
+	for name, set := range devices {
+		if len(set) > 1 {
+			shared[name] = true
 		}
 	}
-	return false
+	return shared
 }
 
 func rel(p string) string {
