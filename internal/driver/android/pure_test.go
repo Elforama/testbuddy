@@ -113,7 +113,7 @@ func TestKeyCode(t *testing.T) {
 		{"volume up", 24, true}, {"volume_up", 24, true}, {"VOLUME_DOWN", 25, true},
 		{"tab", 61, true}, {"escape", 111, true},
 		{"remote_dpad_up", 19, true}, {"Remote Dpad Center", 23, true}, {"remote media play pause", 85, true},
-		{"remote_tv_input_hdmi_3", 245, true}, {"remote system navigation down", 281, true},
+		{"tv_input_hdmi_3", 245, true}, {"remote system navigation down", 281, true},
 		{"delete", 0, false}, {"", 0, false}, {"volume  up", 0, false}, {"f13", 0, false},
 	}
 	for _, c := range cases {
