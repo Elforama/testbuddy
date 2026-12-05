@@ -126,6 +126,13 @@ func (l *linter) command(c *flow.Command, step int) {
 	for _, role := range c.ParallelOrder {
 		l.commands(c.Parallel[role], false)
 	}
+	if c.SubFlow != nil && !l.asserts {
+		sub := &linter{}
+		sub.commands(c.SubFlow.Config.OnFlowStart, false)
+		sub.commands(c.SubFlow.Commands, false)
+		sub.commands(c.SubFlow.Config.OnFlowComplete, false)
+		l.asserts = sub.asserts
+	}
 }
 
 type sel struct{ *flow.Selector }
