@@ -1,6 +1,7 @@
 (function () {
-  if (window.__tb) return;
-  const tb = (window.__tb = { nodes: [] });
+  const prev = window.__tb;
+  if (prev && prev.doc === document) return;
+  const tb = (window.__tb = { nodes: [], doc: document });
 
   const running = new Map();
   const runningCount = () => {
@@ -28,8 +29,13 @@
   tb.notify = notify;
 
   const SHORT_TIMER = 1000, CHAIN_MAX = 1000, RECUR_MAX = 1000;
-  const nativeSetTimeout = window.setTimeout, nativeClearTimeout = window.clearTimeout;
-  const nativeSetInterval = window.setInterval, nativeClearInterval = window.clearInterval;
+  const natives = (tb.natives = prev ? prev.natives : {
+    setTimeout: window.setTimeout, clearTimeout: window.clearTimeout,
+    setInterval: window.setInterval, clearInterval: window.clearInterval,
+    toString: Function.prototype.toString,
+  });
+  const nativeSetTimeout = natives.setTimeout, nativeClearTimeout = natives.clearTimeout;
+  const nativeSetInterval = natives.setInterval, nativeClearInterval = natives.clearInterval;
   const pendingTimers = new Set();
   let chainStart = null;
   let sentTimers = 0;
@@ -111,7 +117,7 @@
     disguised.set(wrapper, native);
     return wrapper;
   };
-  const nativeToString = Function.prototype.toString;
+  const nativeToString = natives.toString;
   const toString = disguise(function () {
     return nativeToString.call(disguised.get(this) || this);
   }, nativeToString, 'toString');

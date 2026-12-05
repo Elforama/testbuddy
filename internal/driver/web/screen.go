@@ -108,7 +108,7 @@ func (d *Driver) snapshotIn(ctx context.Context, session string) ([]rawNode, err
 			Value string `json:"value"`
 		} `json:"result"`
 	}
-	expr := "window.__tb ? window.__tb.snapshot() : ''"
+	expr := "window.__tb && window.__tb.doc === document ? window.__tb.snapshot() : ''"
 	if err := d.page.callIn(ctx, session, "Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true}, &r); err != nil {
 		return nil, err
 	}
@@ -226,7 +226,7 @@ func (d *Driver) spliceFrames(ctx context.Context, nodes []rawNode) []rawNode {
 func (d *Driver) Screen(ctx context.Context) (*ui.Screen, error) {
 	seq := d.Seq()
 	var js string
-	err := d.eval(ctx, "window.__tb ? window.__tb.snapshot() : null", &js)
+	err := d.eval(ctx, "window.__tb && window.__tb.doc === document ? window.__tb.snapshot() : null", &js)
 	if err == nil && js == "" {
 		d.eval(ctx, pageJS, nil)
 		err = d.eval(ctx, "window.__tb.snapshot()", &js)

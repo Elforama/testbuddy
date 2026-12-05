@@ -9,7 +9,7 @@ import (
 	"github.com/elforama/testbuddy/internal/ui"
 )
 
-const snapshotExpr = "window.__tb ? window.__tb.snapshot() : null"
+const snapshotExpr = "window.__tb && window.__tb.doc === document ? window.__tb.snapshot() : null"
 
 var pageSnap = map[string]any{
 	"w": 1024, "h": 700, "url": "https://shop.example.com/login", "title": "Log in", "loading": false,
@@ -152,11 +152,11 @@ func TestScreenSplicesFrames(t *testing.T) {
 		switch {
 		case session == "" && expr == snapshotExpr:
 			return value(jsonArg(snap))
-		case session == "S-PAY" && expr == "window.__tb ? window.__tb.snapshot() : ''":
+		case session == "S-PAY" && expr == "window.__tb && window.__tb.doc === document ? window.__tb.snapshot() : ''":
 			return value("")
 		case session == "S-PAY" && expr == "window.__tb.snapshot()":
 			return value(jsonArg(inner))
-		case session == "S-BROKEN" && expr == "window.__tb ? window.__tb.snapshot() : ''":
+		case session == "S-BROKEN" && expr == "window.__tb && window.__tb.doc === document ? window.__tb.snapshot() : ''":
 			return value("")
 		case session == "S-BROKEN" && expr == "window.__tb.snapshot()":
 			return errReply{cdpError{Code: -32000, Message: "gone"}}
