@@ -171,6 +171,9 @@ func Describe(c *flow.Command) string {
 		}
 		return "Repeat"
 	case "retry":
+		if n, err := retriesMade(c.MaxRetries); err == nil {
+			return fmt.Sprintf("Retry up to %d times", n)
+		}
 		return "Retry up to " + orDefault(c.MaxRetries, "1") + " times"
 	case "takeScreenshot":
 		return "Take screenshot " + c.Text

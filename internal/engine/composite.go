@@ -93,14 +93,13 @@ func (r *Runner) retry(ctx context.Context, c *flow.Command, f *flow.Flow) (Stat
 		if err != nil {
 			return "", err
 		}
-		if max, err = flow.MaxRetries(t); err != nil {
+		if max, err = retriesMade(t); err != nil {
 			if t != c.MaxRetries {
 				return "", fmt.Errorf("invalid maxRetries %q (from %q): expected a number, 0 or more", t, c.MaxRetries)
 			}
 			return "", err
 		}
 	}
-	max = min(max, 3)
 	var last error
 	for attempt := 0; attempt <= max; attempt++ {
 		r.pushEnv()
@@ -139,6 +138,11 @@ func (r *Runner) retry(ctx context.Context, c *flow.Command, f *flow.Flow) (Stat
 		}
 	}
 	return "", last
+}
+
+func retriesMade(maxRetries string) (int, error) {
+	n, err := flow.MaxRetries(maxRetries)
+	return min(n, 3), err
 }
 
 func retryable(err error) bool {
