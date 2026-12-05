@@ -97,7 +97,7 @@ func cropRect(n *ui.Node, scale float64) image.Rectangle {
 	if b := n.PreciseBounds; b != nil {
 		x, y, w, h = whole(b[0]), whole(b[1]), whole(b[2]-b[0]), whole(b[3]-b[1])
 	}
-	px, py := max(0, int(whole(x*scale))), max(0, int(whole(y*scale)))
+	px, py := int(whole(x*scale)), int(whole(y*scale))
 	return image.Rect(px, py, px+int(whole(w*scale)), py+int(whole(h*scale)))
 }
 

@@ -251,7 +251,7 @@ func TestCropOnSizeIndependentOfSubPointOrigin(t *testing.T) {
 		{"3x fraction above half", [2]int{402, 874}, [2]int{1206, 2622}, ui.Rect{L: 41, T: 283, R: 361, B: 447}, pb(41, 283, 361, 446.6), 960, 489},
 		{"2x", [2]int{400, 800}, [2]int{800, 1600}, ui.Rect{L: 10, T: 100, R: 111, B: 151}, pb(10, 100.25, 110.5, 150.75), 200, 100},
 		{"1.25x whole bounds", [2]int{400, 800}, [2]int{500, 1000}, ui.Rect{L: 3, T: 3, R: 8, B: 8}, nil, 6, 6},
-		{"3x negative origin", [2]int{402, 874}, [2]int{1206, 2622}, ui.Rect{L: -11, T: -21, R: 90, B: 80}, pb(-10.5, -20.5, 90, 80), 300, 300},
+		{"3x negative origin", [2]int{402, 874}, [2]int{1206, 2622}, ui.Rect{L: -11, T: -21, R: 90, B: 80}, pb(-10.5, -20.5, 90, 80), 270, 240},
 	} {
 		dir := t.TempDir()
 		el := &ui.Node{ID: "el", Bounds: tc.bounds, PreciseBounds: tc.precise}
@@ -298,4 +298,27 @@ func TestAssertScreenshotOnePixelSizeTolerance(t *testing.T) {
 	mustFail(t, run("assertScreenshot: {path: short3, cropOn: {id: whole}}"), "screenshot size (40,80) differs from the reference (40,77)")
 	mustFail(t, run("assertScreenshot: {path: halfoff, cropOn: {id: whole}}"), "below the threshold 95.0%")
 	mustFail(t, run("assertScreenshot: {path: shorter, thresholdPercentage: 95}"), "screenshot size (40,80) differs from the reference (40,79)")
+}
+
+func TestIssue495CropOnPartlyOffscreenIsIntersection(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		bounds       ui.Rect
+		wantW, wantH int
+	}{
+		{"off the left edge", ui.Rect{L: -100, T: 100, R: 100, B: 150}, 200, 100},
+		{"off the top edge", ui.Rect{L: 100, T: -30, R: 200, B: 20}, 200, 40},
+	} {
+		dir := t.TempDir()
+		el := &ui.Node{ID: "card", Bounds: tc.bounds, Enabled: true}
+		f := &fakeDriver{screen: static(el), shot: pngOf(t, 800, 1600, colorWhite, imageRect(0, 0, 0, 0), colorRed)}
+		o := quick
+		o.ArtifactsDir = dir
+		mustPass(t, runWith(t, f, o, "- takeScreenshot: {path: crop, cropOn: {id: card}}"))
+		got := decodePNG(t, filepath.Join(dir, "takeScreenshot", "crop.png")).Bounds()
+		if got.Dx() != tc.wantW || got.Dy() != tc.wantH {
+			t.Errorf("%s: element at %v cropped to %dx%d px, want %dx%d, the part of it on screen", tc.name, tc.bounds, got.Dx(), got.Dy(), tc.wantW, tc.wantH)
+		}
+	}
 }
