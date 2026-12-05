@@ -227,6 +227,9 @@ func TestIssue500RetryDebugDirDoesNotTakeAnotherFlowsFolder(t *testing.T) {
 	if x, y := flowDebugDir(root, &retry), flowDebugDir(root, b); strings.EqualFold(x, y) {
 		t.Errorf("retry 1 of flow %q and flow %q share the debug folder %s", a.Flow.Name(), b.Flow.Name(), x)
 	}
+	if a.DebugName != "checkout" {
+		t.Errorf("the ordinary flow was renamed to %q", a.DebugName)
+	}
 
 	c := job("login-retry-1", "/w/login-retry-1.yaml", 0, 0)
 	d := job("login-retry-2", "/w/login-retry-2.yaml", 0, 0)

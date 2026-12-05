@@ -696,31 +696,21 @@ var retrySuffix = regexp.MustCompile(`-retry-[0-9]+$`)
 func nameDebugDirs(jobs []*orchestrate.Job) {
 	key := func(name string, j *orchestrate.Job) string { return strings.ToLower(name + shardSuffix(j)) }
 	base := make([]string, len(jobs))
-	keys := map[string]bool{}
-	for i, j := range jobs {
-		base[i] = safeDirName(j.Flow.Name())
-		keys[key(base[i], j)] = true
-	}
-	group := make([]string, len(jobs))
 	groups := map[string][]int{}
 	for i, j := range jobs {
-		group[i] = key(base[i], j)
-		for k := group[i]; retrySuffix.MatchString(k); {
-			if k = retrySuffix.ReplaceAllString(k, ""); keys[k] {
-				group[i] = k
-			}
-		}
-		groups[group[i]] = append(groups[group[i]], i)
+		base[i] = safeDirName(j.Flow.Name())
+		k := key(base[i], j)
+		groups[k] = append(groups[k], i)
 	}
 	taken := map[string]bool{}
 	for i, j := range jobs {
-		if len(groups[group[i]]) == 1 {
+		if len(groups[key(base[i], j)]) == 1 {
 			j.DebugName = base[i]
 			taken[key(base[i], j)] = true
 		}
 	}
-	for i := range jobs {
-		g := groups[group[i]]
+	for i, j := range jobs {
+		g := groups[key(base[i], j)]
 		if len(g) == 1 || g[0] != i {
 			continue
 		}
@@ -759,6 +749,19 @@ func nameDebugDirs(jobs []*orchestrate.Job) {
 			}
 			jobs[idx].DebugName = name
 			taken[key(name, jobs[idx])] = true
+		}
+	}
+	for _, j := range jobs {
+		for s := j.DebugName; retrySuffix.MatchString(s); {
+			if s = retrySuffix.ReplaceAllString(s, ""); taken[key(s, j)] {
+				name := j.DebugName
+				for k := 2; taken[key(name, j)]; k++ {
+					name = fmt.Sprintf("%s-%d", j.DebugName, k)
+				}
+				j.DebugName = name
+				taken[key(name, j)] = true
+				break
+			}
 		}
 	}
 }
