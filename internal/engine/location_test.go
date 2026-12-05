@@ -57,6 +57,15 @@ func TestTravel(t *testing.T) {
 	}
 }
 
+func TestIssue517TravelPointFromScript(t *testing.T) {
+	f := &fakeDriver{screen: static()}
+	mustPass(t, runWith(t, f, quick, "- travel: {points: ['${50 + 2.5},${13 + 0.25}']}"))
+	if !reflect.DeepEqual(f.locs, [][2]float64{{52.5, 13.25}}) {
+		t.Errorf("locations %v", f.locs)
+	}
+	mustFail(t, runWith(t, &fakeDriver{screen: static()}, quick, "- travel: {points: ['${90 + 1},0']}"), `invalid latitude "91": expected a number from -90 to 90 (from "${90 + 1},0")`)
+}
+
 func TestTravelTiming(t *testing.T) {
 	t.Parallel()
 	f := &fakeDriver{screen: static()}

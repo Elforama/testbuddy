@@ -422,19 +422,12 @@ func (p *parser) command(name string, v *yaml.Node, at *yaml.Node) (*Command, er
 			return nil, p.errf(v, "travel needs points")
 		}
 		for _, pt := range pts.Content {
-			a, b, ok := strings.Cut(pt.Value, ",")
-			if !ok {
-				return nil, p.errf(pt, "a travel point is \"latitude,longitude\"")
+			if pt.Kind != yaml.ScalarNode || !strings.Contains(pt.Value, "${") {
+				if _, _, err := TravelPoint(pt.Value); err != nil {
+					return nil, p.errf(pt, "%v", err)
+				}
 			}
-			lat, err := Latitude(strings.TrimSpace(a))
-			if err != nil {
-				return nil, p.errf(pt, "a travel point is \"latitude,longitude\": %v", err)
-			}
-			lon, err := Longitude(strings.TrimSpace(b))
-			if err != nil {
-				return nil, p.errf(pt, "a travel point is \"latitude,longitude\": %v", err)
-			}
-			c.Points = append(c.Points, [2]float64{lat, lon})
+			c.Points = append(c.Points, pt.Value)
 		}
 		if s := m.get("speed"); s != nil && !isNull(s) {
 			c.TravelSpeed = s.Value
@@ -599,6 +592,22 @@ func Longitude(s string) (float64, error) {
 		return 0, fmt.Errorf("invalid longitude %q: expected a number from -180 to 180", s)
 	}
 	return v, nil
+}
+
+func TravelPoint(s string) (float64, float64, error) {
+	a, b, ok := strings.Cut(s, ",")
+	if !ok {
+		return 0, 0, fmt.Errorf("a travel point is \"latitude,longitude\"")
+	}
+	lat, err := Latitude(strings.TrimSpace(a))
+	if err != nil {
+		return 0, 0, fmt.Errorf("a travel point is \"latitude,longitude\": %v", err)
+	}
+	lon, err := Longitude(strings.TrimSpace(b))
+	if err != nil {
+		return 0, 0, fmt.Errorf("a travel point is \"latitude,longitude\": %v", err)
+	}
+	return lat, lon, nil
 }
 
 const DefaultTravelSpeed = 4.0

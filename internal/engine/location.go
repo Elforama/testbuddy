@@ -36,6 +36,21 @@ func (r *Runner) coordinate(raw, name string, limit int, read func(string) (floa
 	return v, nil
 }
 
+func (r *Runner) travelPoint(raw string) (float64, float64, error) {
+	s, err := r.eval(raw)
+	if err != nil {
+		return 0, 0, err
+	}
+	lat, lon, err := flow.TravelPoint(s)
+	if err != nil {
+		if s != raw {
+			return 0, 0, failf("%v (from %q)", err, raw)
+		}
+		return 0, 0, failf("%v", err)
+	}
+	return lat, lon, nil
+}
+
 func (r *Runner) travel(ctx context.Context, c *flow.Command) error {
 	speed := flow.DefaultTravelSpeed
 	if c.TravelSpeed != "" {
@@ -50,14 +65,22 @@ func (r *Runner) travel(ctx context.Context, c *flow.Command) error {
 			return err
 		}
 	}
-	if len(c.Points) == 0 {
+	points := make([][2]float64, 0, len(c.Points))
+	for _, raw := range c.Points {
+		lat, lon, err := r.travelPoint(raw)
+		if err != nil {
+			return err
+		}
+		points = append(points, [2]float64{lat, lon})
+	}
+	if len(points) == 0 {
 		return nil
 	}
-	if err := r.Drv.SetLocation(ctx, c.Points[0][0], c.Points[0][1]); err != nil {
+	if err := r.Drv.SetLocation(ctx, points[0][0], points[0][1]); err != nil {
 		return err
 	}
-	for i := 1; i < len(c.Points); i++ {
-		a, b := c.Points[i-1], c.Points[i]
+	for i := 1; i < len(points); i++ {
+		a, b := points[i-1], points[i]
 		dist := haversine(a[0], a[1], b[0], b[1])
 		step := time.Duration(dist / speed / 50 * float64(time.Second))
 		for k := 1; k <= 50; k++ {
