@@ -470,23 +470,23 @@
     const nodes = [];
     let active = document.activeElement;
     while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
-    const visit = (el, depth, ox, oy) => {
+    const visit = (el, depth, o) => {
       const tag = el.tagName.toLowerCase();
       if (SKIP.has(tag)) return;
+      const boxOf = (r) => [Math.round(o.x + r.left * o.sx), Math.round(o.y + r.top * o.sy), Math.round(o.x + r.right * o.sx), Math.round(o.y + r.bottom * o.sy)];
       if (tag === 'iframe') {
         const r = el.getBoundingClientRect();
-        const cs = getComputedStyle(el);
-        const cx = r.x + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);
-        const cy = r.y + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+        const fb = frameBox(el);
+        const inner = { x: o.x + fb.x * o.sx, y: o.y + fb.y * o.sy, sx: o.sx * fb.sx, sy: o.sy * fb.sy };
         let doc = null;
         try { doc = el.contentDocument; } catch (e) {}
         if (doc && doc.body) {
-          const box = [Math.round(r.left + ox), Math.round(r.top + oy), Math.round(r.right + ox), Math.round(r.bottom + oy)];
+          const box = boxOf(r);
           const host = { d: depth, b: box, c: 'iframe', f: 4096 | 2 };
           out.push(host);
           nodes.push(el);
           const first = out.length;
-          visit(doc.body, depth + 1, ox + cx, oy + cy);
+          visit(doc.body, depth + 1, inner);
           for (let i = first; i < out.length; i++) {
             const b = out[i].b;
             if (b[2] > b[0] && b[3] > b[1] && (b[0] < box[0] || b[1] < box[1] || b[2] > box[2] || b[3] > box[3])) {
@@ -495,8 +495,8 @@
             }
           }
         } else if (el.src) {
-          out.push({ d: depth, b: [Math.round(r.left + ox), Math.round(r.top + oy), Math.round(r.right + ox), Math.round(r.bottom + oy)],
-            c: 'iframe', f: 4096 | 2, frame: { src: el.src, x: Math.round(cx + ox), y: Math.round(cy + oy) } });
+          out.push({ d: depth, b: boxOf(r), c: 'iframe', f: 4096 | 2,
+            frame: { src: el.src, x: Math.round(inner.x), y: Math.round(inner.y), sx: inner.sx, sy: inner.sy } });
           nodes.push(el);
         }
         return;
@@ -525,7 +525,7 @@
       if ((tag === 'input' && TEXT_INPUTS.has(type)) || tag === 'textarea' || el.isContentEditable) f |= 256;
       if ((tag === 'input' || tag === 'textarea') && !el.value && el.placeholder) f |= 2048;
       f |= 4096;
-      const n = { d: depth, b: [Math.round(r.left + ox), Math.round(r.top + oy), Math.round(r.right + ox), Math.round(r.bottom + oy)], c: type ? tag + ':' + type : tag, f };
+      const n = { d: depth, b: boxOf(r), c: type ? tag + ':' + type : tag, f };
       let t = textOf(el, tag);
       if (t === null) {
         const own = ownText(el);
@@ -546,11 +546,11 @@
       nodes.push(el);
       if (el.shadowRoot) {
         watchShadow(el.shadowRoot);
-        for (const c of el.shadowRoot.children) visit(c, depth + 1, ox, oy);
+        for (const c of el.shadowRoot.children) visit(c, depth + 1, o);
       }
-      for (const c of el.children) visit(c, depth + 1, ox, oy);
+      for (const c of el.children) visit(c, depth + 1, o);
     };
-    if (document.body) visit(document.body, 0, 0, 0);
+    if (document.body) visit(document.body, 0, { x: 0, y: 0, sx: 1, sy: 1 });
     tb.nodes = nodes;
     try { modalPass(out, nodes); } catch (e) {}
     if (hits !== false) {
@@ -634,30 +634,33 @@
     const r = el.getBoundingClientRect();
     let cs = null;
     try { cs = (el.ownerDocument.defaultView || window).getComputedStyle(el); } catch (e) {}
+    const sx = el.offsetWidth > 0 && Math.abs(r.width - el.offsetWidth) >= 1 ? r.width / el.offsetWidth : 1;
+    const sy = el.offsetHeight > 0 && Math.abs(r.height - el.offsetHeight) >= 1 ? r.height / el.offsetHeight : 1;
     return {
-      x: r.x + (cs ? (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0) : 0),
-      y: r.y + (cs ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0) : 0),
+      x: r.x + (cs ? (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0) : 0) * sx,
+      y: r.y + (cs ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0) : 0) * sy,
+      sx, sy,
     };
   };
   const docOffset = (doc, memo) => {
-    if (doc === document) return { x: 0, y: 0 };
+    if (doc === document) return { x: 0, y: 0, sx: 1, sy: 1 };
     if (memo && memo.has(doc)) return memo.get(doc);
-    let o = { x: 0, y: 0 };
+    let o = { x: 0, y: 0, sx: 1, sy: 1 };
     try {
       const fe = doc.defaultView && doc.defaultView.frameElement;
       if (fe) {
         const outer = docOffset(fe.ownerDocument, memo), b = frameBox(fe);
-        o = { x: outer.x + b.x, y: outer.y + b.y };
+        o = { x: outer.x + b.x * outer.sx, y: outer.y + b.y * outer.sy, sx: outer.sx * b.sx, sy: outer.sy * b.sy };
       }
     } catch (e) {}
     if (memo) memo.set(doc, o);
     return o;
   };
   const hitAt = (x, y) => {
-    let h = document.elementFromPoint(x, y), ox = 0, oy = 0;
+    let h = document.elementFromPoint(x, y), lx = x, ly = y;
     for (let k = 0; h && k < 32; k++) {
       if (h.shadowRoot) {
-        const inner = h.shadowRoot.elementFromPoint(x - ox, y - oy);
+        const inner = h.shadowRoot.elementFromPoint(lx, ly);
         if (inner && inner !== h) { h = inner; continue; }
       }
       if (h.tagName === 'IFRAME' || h.tagName === 'FRAME') {
@@ -665,8 +668,9 @@
         try { doc = h.contentDocument; } catch (e) {}
         if (doc && doc.documentElement) {
           const b = frameBox(h);
-          const inner = doc.elementFromPoint(x - ox - b.x, y - oy - b.y);
-          if (inner) { ox += b.x; oy += b.y; h = inner; continue; }
+          const nx = (lx - b.x) / b.sx, ny = (ly - b.y) / b.sy;
+          const inner = doc.elementFromPoint(nx, ny);
+          if (inner) { lx = nx; ly = ny; h = inner; continue; }
         }
       }
       break;
@@ -681,7 +685,7 @@
     try { doc = h.contentDocument; } catch (e) {}
     if (doc && doc.documentElement) return null;
     const o = docOffset(h.ownerDocument), b = frameBox(h);
-    tb.frameOrigin = [Math.round(o.x + b.x), Math.round(o.y + b.y)];
+    tb.frameOrigin = [Math.round(o.x + b.x * o.sx), Math.round(o.y + b.y * o.sy)];
     return h;
   };
 
@@ -715,7 +719,7 @@
     };
     const box = (el) => {
       const r = el.getBoundingClientRect(), o = docOffset(el.ownerDocument, offsets);
-      return [Math.round(r.left + o.x), Math.round(r.top + o.y), Math.round(r.right + o.x), Math.round(r.bottom + o.y)];
+      return [Math.round(o.x + r.left * o.sx), Math.round(o.y + r.top * o.sy), Math.round(o.x + r.right * o.sx), Math.round(o.y + r.bottom * o.sy)];
     };
     const ref = (el) => {
       const i = index.get(el);

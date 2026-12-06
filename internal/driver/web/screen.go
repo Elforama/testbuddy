@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/elforama/testbuddy/internal/occlusion"
@@ -54,15 +55,34 @@ type rawNode struct {
 	MO int    `json:"mo"`
 	UM int    `json:"um"`
 
-	Frame *struct {
-		Src  string `json:"src"`
-		X, Y int
-	} `json:"frame"`
+	Frame *rawFrame `json:"frame"`
 
 	CV []rawHit `json:"cv"`
 
 	main bool
 	host int
+}
+
+type rawFrame struct {
+	Src    string `json:"src"`
+	X, Y   int
+	SX, SY float64
+}
+
+func (f *rawFrame) at(x, y int) (int, int) {
+	scale := func(v float64) float64 {
+		if v > 0 {
+			return v
+		}
+		return 1
+	}
+	return f.X + int(math.Round(float64(x)*scale(f.SX))), f.Y + int(math.Round(float64(y)*scale(f.SY)))
+}
+
+func (f *rawFrame) box(b [4]int) [4]int {
+	x0, y0 := f.at(b[0], b[1])
+	x1, y1 := f.at(b[2], b[3])
+	return [4]int{x0, y0, x1, y1}
 }
 
 type rawHit struct {
@@ -84,17 +104,18 @@ type rawLayer struct {
 	K string `json:"k"`
 }
 
-func (h rawHit) moved(base, dx, dy int) rawHit {
+func (h rawHit) moved(base int, f *rawFrame) rawHit {
 	ref := func(r rawRef) rawRef {
 		if r.I >= 0 {
 			r.I += base
 		} else if r.B != nil {
-			b := [4]int{r.B[0] + dx, r.B[1] + dy, r.B[2] + dx, r.B[3] + dy}
+			b := f.box(*r.B)
 			r.B = &b
 		}
 		return r
 	}
-	h.X, h.Y, h.By = h.X+dx, h.Y+dy, ref(h.By)
+	h.X, h.Y = f.at(h.X, h.Y)
+	h.By = ref(h.By)
 	l := make([]rawLayer, len(h.L))
 	for i, x := range h.L {
 		l[i] = rawLayer{ref(x.rawRef), x.K}
@@ -182,7 +203,7 @@ func (d *Driver) spliceFrames(ctx context.Context, nodes []rawNode) []rawNode {
 		overflows := false
 		for _, c := range inner {
 			c.D += n.D + 1
-			c.B = [4]int{c.B[0] + n.Frame.X, c.B[1] + n.Frame.Y, c.B[2] + n.Frame.X, c.B[3] + n.Frame.Y}
+			c.B = n.Frame.box(c.B)
 			if c.B[2] > c.B[0] && c.B[3] > c.B[1] &&
 				(c.B[0] < n.B[0] || c.B[1] < n.B[1] || c.B[2] > n.B[2] || c.B[3] > n.B[3]) {
 				overflows = true
@@ -193,7 +214,7 @@ func (d *Driver) spliceFrames(ctx context.Context, nodes []rawNode) []rawNode {
 				c.UM = 1
 			}
 			for k, h := range c.CV {
-				c.CV[k] = h.moved(base, n.Frame.X, n.Frame.Y)
+				c.CV[k] = h.moved(base, n.Frame)
 			}
 			out = append(out, c)
 		}
