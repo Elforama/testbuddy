@@ -34,14 +34,15 @@ func (r Rect) Overlaps(o Rect) bool { return !r.Intersect(o).Empty() }
 type Coll struct{ Rows, Cols int }
 
 type Node struct {
-	Text  string
-	Desc  string
-	ID    string
-	Hint  string
-	Value string
-	Error string
-	State string
-	Class string
+	Text    string
+	AltText string
+	Desc    string
+	ID      string
+	Hint    string
+	Value   string
+	Error   string
+	State   string
+	Class   string
 
 	Bounds        Rect
 	PreciseBounds *[4]float64

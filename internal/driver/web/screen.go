@@ -44,6 +44,7 @@ type rawNode struct {
 	B  [4]int `json:"b"`
 	C  string `json:"c"`
 	T  string `json:"t"`
+	OT string `json:"ot"`
 	ID string `json:"id"`
 	CD string `json:"cd"`
 	H  string `json:"h"`
@@ -410,7 +411,7 @@ func (r rawNode) node() *ui.Node {
 		hint = ""
 	}
 	n := &ui.Node{Depth: r.D, Bounds: ui.Rect{L: r.B[0], T: r.B[1], R: r.B[2], B: r.B[3]}, Class: r.C,
-		Text: r.T, ID: r.ID, Desc: r.CD, Hint: hint, Value: r.V,
+		Text: r.T, AltText: r.OT, ID: r.ID, Desc: r.CD, Hint: hint, Value: r.V,
 		Clickable: r.F&1 != 0, Enabled: r.F&2 != 0, Focused: r.F&4 != 0, Scrollable: r.F&8 != 0,
 		Checked: r.F&16 != 0, Selected: r.F&32 != 0, Checkable: r.F&64 != 0, Password: r.F&128 != 0,
 		Editable: r.F&256 != 0, ShowingHint: r.F&2048 != 0, Visible: true, Modal: r.MO != 0, UnderModal: r.UM != 0}

@@ -394,6 +394,23 @@
 
   const shownValue = (el) => (el.type || '').toLowerCase() === 'password' ? '\u2022'.repeat(el.value.length) : el.value;
 
+  const PHRASING = new Set(['A', 'ABBR', 'B', 'BDI', 'BDO', 'CITE', 'CODE', 'DATA', 'DEL', 'DFN', 'EM', 'I', 'INS', 'KBD', 'LABEL', 'MARK', 'Q', 'S', 'SAMP', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'VAR']);
+  const ownPiece = (n) => {
+    if (n.nodeType === 3) return n.textContent;
+    if (n.nodeType !== 1) return '';
+    if (n.tagName === 'BR') return '\n';
+    if (n.tagName === 'IMG' && !hiddenText(n)) return n.alt || '';
+    return '';
+  };
+  const inlineText = (el) => {
+    let t = '';
+    for (const n of el.childNodes) {
+      if (n.nodeType === 1 && PHRASING.has(n.tagName)) t += hiddenText(n) ? '' : inlineText(n);
+      else t += ownPiece(n);
+    }
+    return t;
+  };
+
   const textOf = (el, tag) => {
     switch (tag) {
       case 'input': {
@@ -406,9 +423,12 @@
       case 'select':
         return Array.from(el.selectedOptions || []).map((o) => o.text).join(', ');
     }
-    let t = '';
-    for (const n of el.childNodes) if (n.nodeType === 3) t += n.textContent;
-    return clean(t);
+    return null;
+  };
+  const ownText = (el) => {
+    let own = '';
+    for (const n of el.childNodes) own += ownPiece(n);
+    return clean(own);
   };
 
   const idOf = (el) => {
@@ -506,7 +526,12 @@
       if ((tag === 'input' || tag === 'textarea') && !el.value && el.placeholder) f |= 2048;
       f |= 4096;
       const n = { d: depth, b: [Math.round(r.left + ox), Math.round(r.top + oy), Math.round(r.right + ox), Math.round(r.bottom + oy)], c: type ? tag + ':' + type : tag, f };
-      const t = textOf(el, tag);
+      let t = textOf(el, tag);
+      if (t === null) {
+        const own = ownText(el);
+        t = own ? clean(inlineText(el)) : '';
+        if (own !== t) n.ot = own;
+      }
       if (t) n.t = t;
       const id = idOf(el);
       if (id) n.id = id;

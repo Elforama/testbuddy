@@ -254,7 +254,7 @@ func TextMatches(pattern, value string) bool {
 }
 
 func nodeTextMatches(pattern string, n *ui.Node) bool {
-	for _, v := range []string{n.Text, n.Hint, n.Desc, n.Error} {
+	for _, v := range []string{n.Text, n.AltText, n.Hint, n.Desc, n.Error} {
 		if v != "" && TextMatches(pattern, v) {
 			return true
 		}
