@@ -287,7 +287,7 @@ func (d *Driver) connectOnce(ctx context.Context, retried bool) error {
 		port, _ = d.adb.Forward(ctx, socketName)
 	}
 	if port != 0 {
-		if c, hello, _, err := dialAgent(port, 600*time.Millisecond, infoWait); err == nil {
+		if c, hello, _, err := dialAgent(port, 0, infoWait); err == nil {
 			if hello.Version == agentVersion() {
 				return d.adopt(c, port, hello)
 			}
