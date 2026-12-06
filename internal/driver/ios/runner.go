@@ -115,6 +115,9 @@ var (
 )
 
 func probePort(port int) (*wire.Conn, *info) {
+	if !portAccepts(port) {
+		return nil, nil
+	}
 	c, err := wire.Dial(fmt.Sprintf("127.0.0.1:%d", port), 300*time.Millisecond)
 	if err != nil {
 		return nil, nil
