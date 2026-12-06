@@ -696,6 +696,8 @@ func orDefault(s, d string) string {
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
+var retrySuffix = regexp.MustCompile(`-retry-[0-9]+$`)
+
 func nameDebugDirs(jobs []*orchestrate.Job) {
 	key := func(name string, j *orchestrate.Job) string { return strings.ToLower(name + shardSuffix(j)) }
 	base := make([]string, len(jobs))
@@ -752,6 +754,19 @@ func nameDebugDirs(jobs []*orchestrate.Job) {
 			}
 			jobs[idx].DebugName = name
 			taken[key(name, jobs[idx])] = true
+		}
+	}
+	for _, j := range jobs {
+		for s := j.DebugName; retrySuffix.MatchString(s); {
+			if s = retrySuffix.ReplaceAllString(s, ""); taken[key(s, j)] {
+				name := j.DebugName
+				for k := 2; taken[key(name, j)]; k++ {
+					name = fmt.Sprintf("%s-%d", j.DebugName, k)
+				}
+				j.DebugName = name
+				taken[key(name, j)] = true
+				break
+			}
 		}
 	}
 }
