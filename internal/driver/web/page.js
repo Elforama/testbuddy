@@ -1,6 +1,7 @@
 (function () {
-  if (window.__tb) return;
-  const tb = (window.__tb = { nodes: [] });
+  const prev = window.__tb;
+  if (prev && prev.doc === document) return;
+  const tb = (window.__tb = { nodes: [], doc: document });
 
   const running = new Map();
   const runningCount = () => {
@@ -22,17 +23,23 @@
     window.addEventListener(ev, (e) => { if (e.isTrusted) acted(); }, { capture: true, passive: true });
   }
   const notify = (solid = true) => {
+    if (window.__tb !== tb) return;
     if (solid) lastSolid = performance.now();
     try { window.__tbNotify && window.__tbNotify(JSON.stringify({ a: runningCount(), s: solid ? 1 : 0 })); } catch (e) {}
   };
   tb.notify = notify;
 
   const SHORT_TIMER = 1000, CHAIN_MAX = 1000, RECUR_MAX = 1000;
-  const nativeSetTimeout = window.setTimeout, nativeClearTimeout = window.clearTimeout;
-  const nativeSetInterval = window.setInterval, nativeClearInterval = window.clearInterval;
-  const pendingTimers = new Set();
+  const natives = (tb.natives = prev ? prev.natives : {
+    setTimeout: window.setTimeout, clearTimeout: window.clearTimeout,
+    setInterval: window.setInterval, clearInterval: window.clearInterval,
+    toString: Function.prototype.toString,
+  });
+  const nativeSetTimeout = natives.setTimeout, nativeClearTimeout = natives.clearTimeout;
+  const nativeSetInterval = natives.setInterval, nativeClearInterval = natives.clearInterval;
+  const pendingTimers = (tb.pendingTimers = prev && prev.pendingTimers ? prev.pendingTimers : new Set());
   let chainStart = null;
-  let sentTimers = 0;
+  let sentTimers = pendingTimers.size;
   let sendQueued = false;
   const sendTimers = () => {
     if (sendQueued) return;
@@ -111,7 +118,7 @@
     disguised.set(wrapper, native);
     return wrapper;
   };
-  const nativeToString = Function.prototype.toString;
+  const nativeToString = natives.toString;
   const toString = disguise(function () {
     return nativeToString.call(disguised.get(this) || this);
   }, nativeToString, 'toString');
