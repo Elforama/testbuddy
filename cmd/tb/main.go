@@ -6,11 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
@@ -22,6 +20,7 @@ import (
 	"github.com/elforama/testbuddy/internal/lint"
 	"github.com/elforama/testbuddy/internal/look"
 	"github.com/elforama/testbuddy/internal/session"
+	"github.com/elforama/testbuddy/internal/workspace"
 )
 
 const version = "0.8.4"
@@ -317,7 +316,11 @@ func cmdCheck(argv []string) int {
 	doLint, asJSON := a.flag("lint"), a.flag("json")
 	var results []checkResult
 	bad, warnings := 0, 0
-	paths := checkFiles(a.pos)
+	paths, err := checkFiles(a.pos)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	for _, f := range paths {
 		r := checkResult{File: f, Warnings: []lint.Warning{}}
 		fl, err := flow.ParseFile(f)
@@ -382,29 +385,15 @@ func lintWhere(w lint.Warning, flowPath string) string {
 	return fmt.Sprintf(":%d ", w.Line)
 }
 
-func checkFiles(argv []string) []string {
-	var files []string
-	for _, a := range argv {
-		if st, err := os.Stat(a); err != nil || !st.IsDir() {
-			files = append(files, a)
-			continue
-		}
-		before := len(files)
-		err := filepath.WalkDir(a, func(p string, e fs.DirEntry, err error) error {
-			if err != nil || e.IsDir() {
-				return err
-			}
-			ext, base := filepath.Ext(p), filepath.Base(p)
-			if (ext == ".yaml" || ext == ".yml") && strings.TrimSuffix(base, ext) != "config" {
-				files = append(files, p)
-			}
-			return nil
-		})
-		if err != nil && len(files) == before {
-			files = append(files, a)
-		}
+func checkFiles(argv []string) ([]string, error) {
+	if len(argv) == 0 {
+		return nil, fmt.Errorf("give a flow file or a folder of flows")
 	}
-	return files
+	files, err := workspace.Files(argv)
+	if err == nil && len(files) == 0 {
+		err = fmt.Errorf("no flows to check in %s", strings.Join(argv, ", "))
+	}
+	return files, err
 }
 
 var listDevices = device.List

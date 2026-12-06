@@ -75,6 +75,25 @@ func TestSwipeStartEnd(t *testing.T) {
 	}
 }
 
+func TestIssue494SwipeFromElementStartsOnItsVisiblePart(t *testing.T) {
+	for _, tc := range []struct {
+		name, plat, dir string
+		el              *ui.Node
+		want            [4]int
+	}{
+		{"ios card half below the screen", "ios", "LEFT", &ui.Node{ID: "el", Enabled: true, Bounds: ui.Rect{T: 700, R: 400, B: 900}}, [4]int{200, 750, 0, 750}},
+		{"list taller than the screen", "android", "DOWN", &ui.Node{ID: "el", Enabled: true, Scrollable: true, Bounds: ui.Rect{T: 100, R: 400, B: 3000}}, [4]int{200, 450, 200, 799}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeDriver{screen: static(tc.el), plat: tc.plat, onSwipe: func(x1, y1, x2, y2 int) {}}
+			mustPass(t, runWith(t, f, quick, "- swipe: {from: {id: el}, direction: "+tc.dir+"}"))
+			if len(f.swipeAt) != 1 || f.swipeAt[0] != tc.want {
+				t.Errorf("swipe %s from an element at %s on a 400x800 screen went %v, want %v: from the middle of its visible part", tc.dir, tc.el.Bounds, f.swipeAt, tc.want)
+			}
+		})
+	}
+}
+
 func TestSwipeFromElement(t *testing.T) {
 	for _, tc := range []struct {
 		cmd  string

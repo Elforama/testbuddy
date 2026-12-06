@@ -74,7 +74,7 @@ func (s *Service) do(ctx context.Context, req daemon.Request, send func(daemon.R
 	if err != nil {
 		return badInput(err)
 	}
-	if err := s.lockOpen(d, req, send); err != nil {
+	if err := s.lockOpen(ctx, d, req, send); err != nil {
 		resp := fail(1, "%v", err)
 		if a.JSON {
 			result.Exit, result.Error = resp.Exit, resp.Text
@@ -161,10 +161,16 @@ func (s *Service) do(ctx context.Context, req daemon.Request, send func(daemon.R
 		runner.SetSeen(d.last.Screen)
 	}
 	started := time.Now()
+	d.takeLogs()
 	runErr := runner.RunCommands(ctx, cmds, appID, func(st engine.StepResult) {
+		logs := d.takeLogs()
 		notes := dialogNotes(d)
 		if a.JSON {
-			result.Steps = append(result.Steps, actionStep{st.Desc, st.Status, st.Duration.Milliseconds(), st.Err, st.Reason, st.Hints, notes})
+			stepNotes := notes
+			for _, l := range logs {
+				stepNotes = append(stepNotes, "log: "+l)
+			}
+			result.Steps = append(result.Steps, actionStep{st.Desc, st.Status, st.Duration.Milliseconds(), st.Err, st.Reason, st.Hints, stepNotes})
 		}
 		mark := "ok"
 		switch st.Status {
@@ -179,6 +185,9 @@ func (s *Service) do(ctx context.Context, req daemon.Request, send func(daemon.R
 		fmt.Fprintf(&out, "%s %s  %s\n", mark, st.Desc, fmtDur(st.Duration))
 		if st.Err != "" {
 			fmt.Fprintf(&out, "  %s\n", strings.ReplaceAll(st.Err, "\n", "\n  "))
+		}
+		for _, l := range logs {
+			fmt.Fprintf(&out, "  log: %s\n", l)
 		}
 		for _, n := range notes {
 			fmt.Fprintf(&out, "  note: %s\n", n)

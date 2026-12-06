@@ -1,6 +1,7 @@
 (function () {
-  if (window.__tb) return;
-  const tb = (window.__tb = { nodes: [] });
+  const prev = window.__tb;
+  if (prev && prev.doc === document) return;
+  const tb = (window.__tb = { nodes: [], doc: document });
 
   const running = new Map();
   const runningCount = () => {
@@ -22,17 +23,23 @@
     window.addEventListener(ev, (e) => { if (e.isTrusted) acted(); }, { capture: true, passive: true });
   }
   const notify = (solid = true) => {
+    if (window.__tb !== tb) return;
     if (solid) lastSolid = performance.now();
     try { window.__tbNotify && window.__tbNotify(JSON.stringify({ a: runningCount(), s: solid ? 1 : 0 })); } catch (e) {}
   };
   tb.notify = notify;
 
   const SHORT_TIMER = 1000, CHAIN_MAX = 1000, RECUR_MAX = 1000;
-  const nativeSetTimeout = window.setTimeout, nativeClearTimeout = window.clearTimeout;
-  const nativeSetInterval = window.setInterval, nativeClearInterval = window.clearInterval;
-  const pendingTimers = new Set();
+  const natives = (tb.natives = prev ? prev.natives : {
+    setTimeout: window.setTimeout, clearTimeout: window.clearTimeout,
+    setInterval: window.setInterval, clearInterval: window.clearInterval,
+    toString: Function.prototype.toString,
+  });
+  const nativeSetTimeout = natives.setTimeout, nativeClearTimeout = natives.clearTimeout;
+  const nativeSetInterval = natives.setInterval, nativeClearInterval = natives.clearInterval;
+  const pendingTimers = (tb.pendingTimers = prev && prev.pendingTimers ? prev.pendingTimers : new Set());
   let chainStart = null;
-  let sentTimers = 0;
+  let sentTimers = pendingTimers.size;
   let sendQueued = false;
   const sendTimers = () => {
     if (sendQueued) return;
@@ -111,7 +118,7 @@
     disguised.set(wrapper, native);
     return wrapper;
   };
-  const nativeToString = Function.prototype.toString;
+  const nativeToString = natives.toString;
   const toString = disguise(function () {
     return nativeToString.call(disguised.get(this) || this);
   }, nativeToString, 'toString');
@@ -387,6 +394,23 @@
 
   const shownValue = (el) => (el.type || '').toLowerCase() === 'password' ? '\u2022'.repeat(el.value.length) : el.value;
 
+  const PHRASING = new Set(['A', 'ABBR', 'B', 'BDI', 'BDO', 'CITE', 'CODE', 'DATA', 'DEL', 'DFN', 'EM', 'I', 'INS', 'KBD', 'LABEL', 'MARK', 'Q', 'S', 'SAMP', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'VAR']);
+  const ownPiece = (n) => {
+    if (n.nodeType === 3) return n.textContent;
+    if (n.nodeType !== 1) return '';
+    if (n.tagName === 'BR') return '\n';
+    if (n.tagName === 'IMG' && !hiddenText(n)) return n.alt || '';
+    return '';
+  };
+  const inlineText = (el) => {
+    let t = '';
+    for (const n of el.childNodes) {
+      if (n.nodeType === 1 && PHRASING.has(n.tagName)) t += hiddenText(n) ? '' : inlineText(n);
+      else t += ownPiece(n);
+    }
+    return t;
+  };
+
   const textOf = (el, tag) => {
     switch (tag) {
       case 'input': {
@@ -399,9 +423,12 @@
       case 'select':
         return Array.from(el.selectedOptions || []).map((o) => o.text).join(', ');
     }
-    let t = '';
-    for (const n of el.childNodes) if (n.nodeType === 3) t += n.textContent;
-    return clean(t);
+    return null;
+  };
+  const ownText = (el) => {
+    let own = '';
+    for (const n of el.childNodes) own += ownPiece(n);
+    return clean(own);
   };
 
   const idOf = (el) => {
@@ -499,7 +526,12 @@
       if ((tag === 'input' || tag === 'textarea') && !el.value && el.placeholder) f |= 2048;
       f |= 4096;
       const n = { d: depth, b: boxOf(r), c: type ? tag + ':' + type : tag, f };
-      const t = textOf(el, tag);
+      let t = textOf(el, tag);
+      if (t === null) {
+        const own = ownText(el);
+        t = own ? clean(inlineText(el)) : '';
+        if (own !== t) n.ot = own;
+      }
       if (t) n.t = t;
       const id = idOf(el);
       if (id) n.id = id;

@@ -143,9 +143,15 @@ func cmdTest(argv []string) int {
 				return 2
 			}
 			fmt.Fprintf(os.Stderr, "shard %d/%d got no flows: the other shards run them all\n", i, n)
-			writeReport(a, report.Suite{Name: suiteNameOf(a), Start: time.Now()})
+			reportErr := writeReport(a, report.Suite{Name: suiteNameOf(a), Start: time.Now()})
+			if reportErr != nil {
+				fmt.Fprintln(os.Stderr, "report:", reportErr)
+			}
 			if a.flag("json") {
 				fmt.Println(string(testJSON(nil, 0, 0)))
+			}
+			if reportErr != nil {
+				return 1
 			}
 			return 0
 		}
@@ -215,6 +221,7 @@ func checkRunFlags(a *args) error {
 }
 
 func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
+	started := time.Now()
 	if err := checkRunFlags(a); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -573,7 +580,10 @@ func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
 	for _, d := range devs {
 		names = append(names, d.Name)
 	}
-	writeReport(a, report.Suite{Name: suiteNameOf(a), Device: strings.Join(names, ", "), Flows: flows, Start: time.Now()})
+	reportErr := writeReport(a, report.Suite{Name: suiteNameOf(a), Device: strings.Join(names, ", "), Flows: flows, Start: started})
+	if reportErr != nil {
+		fmt.Fprintln(os.Stderr, "report:", reportErr)
+	}
 
 	replaySteps, failedAt, failedDesc := 0, 0, ""
 	if replay && len(flows) == 1 {
@@ -591,7 +601,7 @@ func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
 	if ctx.Err() != nil {
 		return 130
 	}
-	if failed > 0 {
+	if failed > 0 || reportErr != nil {
 		return 1
 	}
 	return 0
@@ -601,23 +611,26 @@ func suiteNameOf(a *args) string {
 	return orDefault(a.str("test-suite-name"), "Test Suite")
 }
 
-func writeReport(a *args, suite report.Suite) {
+func writeReport(a *args, suite report.Suite) error {
+	var out string
+	var data []byte
 	switch strings.ToLower(strings.ReplaceAll(a.str("format"), "_", "-")) {
 	case "junit":
-		out := orDefault(a.str("output"), "report.xml")
-		data, err := report.JUnit([]report.Suite{suite})
-		if err == nil {
-			err = os.WriteFile(out, data, 0o644)
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "report:", err)
+		out = orDefault(a.str("output"), "report.xml")
+		var err error
+		if data, err = report.JUnit([]report.Suite{suite}); err != nil {
+			return err
 		}
 	case "html", "html-detailed":
-		out := orDefault(a.str("output"), "report.html")
-		if err := os.WriteFile(out, report.HTMLIn([]report.Suite{suite}, strings.HasSuffix(strings.ToLower(a.str("format")), "detailed"), filepath.Dir(out)), 0o644); err != nil {
-			fmt.Fprintln(os.Stderr, "report:", err)
-		}
+		out = orDefault(a.str("output"), "report.html")
+		data = report.HTMLIn([]report.Suite{suite}, strings.HasSuffix(strings.ToLower(a.str("format")), "detailed"), filepath.Dir(out))
+	default:
+		return nil
 	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(out, data, 0o644)
 }
 
 func flowReport(r orchestrate.Result, dir, page string, videos []string) report.Flow {
@@ -696,6 +709,8 @@ func orDefault(s, d string) string {
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
+var retrySuffix = regexp.MustCompile(`-retry-[0-9]+$`)
+
 func nameDebugDirs(jobs []*orchestrate.Job) {
 	key := func(name string, j *orchestrate.Job) string { return strings.ToLower(name + shardSuffix(j)) }
 	base := make([]string, len(jobs))
@@ -752,6 +767,19 @@ func nameDebugDirs(jobs []*orchestrate.Job) {
 			}
 			jobs[idx].DebugName = name
 			taken[key(name, jobs[idx])] = true
+		}
+	}
+	for _, j := range jobs {
+		for s := j.DebugName; retrySuffix.MatchString(s); {
+			if s = retrySuffix.ReplaceAllString(s, ""); taken[key(s, j)] {
+				name := j.DebugName
+				for k := 2; taken[key(name, j)]; k++ {
+					name = fmt.Sprintf("%s-%d", j.DebugName, k)
+				}
+				j.DebugName = name
+				taken[key(name, j)] = true
+				break
+			}
 		}
 	}
 }

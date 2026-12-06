@@ -154,6 +154,36 @@ env:
 	}
 }
 
+func TestIssue489SubflowFileUsesItsOwnAppID(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "settings.yaml", "appId: com.android.settings\n---\n- launchApp\n- stopApp\n")
+	f := &fakeDriver{screen: static()}
+	res := runSrc(t, f, quick, dir, "appId: com.example.app\n---\n- runFlow: settings.yaml\n- stopApp\n- runFlow:\n    commands:\n      - clearState\n")
+	mustPass(t, res)
+	f.mu.Lock()
+	calls := append([]string(nil), f.calls...)
+	f.mu.Unlock()
+	want := []string{"LaunchApp com.android.settings", "StopApp com.android.settings", "StopApp com.example.app", "ClearState com.example.app", "SetPermissions com.example.app"}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("calls %q, want %q", calls, want)
+	}
+}
+
+func TestIssue558RetryFileUsesItsOwnAppID(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "settings.yaml", "appId: com.android.settings\n---\n- launchApp\n- stopApp\n")
+	f := &fakeDriver{screen: static()}
+	res := runSrc(t, f, quick, dir, "appId: com.example.app\n---\n- retry:\n    maxRetries: 1\n    file: settings.yaml\n- stopApp\n- retry:\n    commands:\n      - clearState\n")
+	mustPass(t, res)
+	f.mu.Lock()
+	calls := append([]string(nil), f.calls...)
+	f.mu.Unlock()
+	want := []string{"LaunchApp com.android.settings", "StopApp com.android.settings", "StopApp com.example.app", "ClearState com.example.app", "SetPermissions com.example.app"}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("calls %q, want %q", calls, want)
+	}
+}
+
 func TestRunFlowFile(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "sub.yaml", `appId: app
@@ -497,6 +527,41 @@ func TestRetrySyntaxErrorNotRetried(t *testing.T) {
 		t.Errorf("the retry's env ran %s times, typed %q", got, f.typed)
 	}
 }
+
+func TestIssue516RetryRepeatsDeviceError(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		attempts int
+	}{
+		{"device error", errors.New("the agent did not answer"), 3},
+		{"cancelled run", fmt.Errorf("stopApp: %w", context.Canceled), 1},
+		{"run deadline", fmt.Errorf("stopApp: %w", context.DeadlineExceeded), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeDriver{screen: static()}
+			f.fail("StopApp", tc.err)
+			res := runWith(t, f, quick, "- retry:\n    maxRetries: 2\n    commands:\n      - stopApp\n")
+			mustFail(t, res, tc.err.Error())
+			if n := len(f.called("StopApp")); n != tc.attempts {
+				t.Errorf("stopApp ran %d time(s), want %d", n, tc.attempts)
+			}
+		})
+	}
+	t.Run("lost driver", func(t *testing.T) {
+		f := &fakeDriver{screen: static()}
+		f.fail("StopApp", errors.New("the agent did not answer"))
+		res := runWith(t, lostDriver{f}, quick, "- retry:\n    maxRetries: 2\n    commands:\n      - stopApp\n")
+		mustFail(t, res, "the agent did not answer")
+		if n := len(f.called("StopApp")); n != 1 {
+			t.Errorf("stopApp ran %d time(s) on a lost device, want 1", n)
+		}
+	})
+}
+
+type lostDriver struct{ *fakeDriver }
+
+func (lostDriver) Lost() error { return errors.New("device gone") }
 
 func TestRetryFile(t *testing.T) {
 	dir := t.TempDir()

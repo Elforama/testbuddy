@@ -78,6 +78,7 @@ type Runner struct {
 	envStack   []map[string]string
 	copied     *string
 	appID      string
+	pinnedApp  bool
 	hinted     map[string]bool
 	hints      []string
 	dialogMark int
@@ -199,6 +200,11 @@ func isFlowError(err error) bool {
 	var me *FlowError
 	var nf *NotFound
 	return errors.As(err, &me) || errors.As(err, &nf)
+}
+
+func (r *Runner) lost() bool {
+	lc, ok := r.Drv.(driver.LostChecker)
+	return ok && lc.Lost() != nil
 }
 
 func (r *Runner) jsEngine() *js.Engine {
@@ -469,7 +475,10 @@ func (r *Runner) ScopeEnv(batches ...[]flow.KV) (func(), error) {
 
 func (r *Runner) Eval(s string) (string, error) { return r.eval(s) }
 
-func (r *Runner) SetAppID(id string) { r.appID = id }
+func (r *Runner) SetAppID(id string) {
+	r.appID = id
+	r.pinnedApp = true
+}
 
 func (r *Runner) RunList(ctx context.Context, cmds []*flow.Command, f *flow.Flow) error {
 	return r.runList(ctx, cmds, f, nil)

@@ -217,6 +217,28 @@ func TestNameDebugDirsUnique(t *testing.T) {
 	}
 }
 
+func TestIssue500RetryDebugDirDoesNotTakeAnotherFlowsFolder(t *testing.T) {
+	root := filepath.Join("/tmp", "tb-debug")
+	a := job("checkout", "/w/checkout.yaml", 0, 0)
+	b := job("checkout-retry-1", "/w/checkout-retry-1.yaml", 0, 0)
+	nameDebugDirs([]*orchestrate.Job{a, b})
+	retry := *a
+	retry.Attempt = 1
+	if x, y := flowDebugDir(root, &retry), flowDebugDir(root, b); strings.EqualFold(x, y) {
+		t.Errorf("retry 1 of flow %q and flow %q share the debug folder %s", a.Flow.Name(), b.Flow.Name(), x)
+	}
+	if a.DebugName != "checkout" {
+		t.Errorf("the ordinary flow was renamed to %q", a.DebugName)
+	}
+
+	c := job("login-retry-1", "/w/login-retry-1.yaml", 0, 0)
+	d := job("login-retry-2", "/w/login-retry-2.yaml", 0, 0)
+	nameDebugDirs([]*orchestrate.Job{c, d})
+	if c.DebugName != "login-retry-1" || d.DebugName != "login-retry-2" {
+		t.Errorf("flows that collide with nothing were renamed: %q, %q", c.DebugName, d.DebugName)
+	}
+}
+
 func TestFlowDebugDirStaysInRoot(t *testing.T) {
 	root := filepath.Join("/tmp", "tb-debug")
 	for _, name := range []string{"..", "."} {

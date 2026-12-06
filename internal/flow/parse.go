@@ -83,7 +83,10 @@ func ParseCommands(dir string, data []byte) ([]*Command, error) {
 	if len(doc.Content) == 0 {
 		return nil, nil
 	}
-	n := doc.Content[0]
+	n, err := p.aliasResolver().resolve(doc.Content[0])
+	if err != nil {
+		return nil, err
+	}
 	if n.Kind != yaml.SequenceNode {
 		n = &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{n}, Line: n.Line}
 	}
@@ -121,6 +124,14 @@ func (p *parser) parse(data []byte) (*Flow, error) {
 	f := &Flow{Path: p.file, Dir: p.dir}
 	for _, d := range docs {
 		f.DuplicateKeys = duplicateKeys(d, f.DuplicateKeys)
+	}
+	aliases := p.aliasResolver()
+	for i, d := range docs {
+		resolved, err := aliases.resolve(d)
+		if err != nil {
+			return nil, err
+		}
+		docs[i] = resolved
 	}
 	if err := p.config(docs[0], &f.Config); err != nil {
 		return nil, err
@@ -449,6 +460,40 @@ func duplicateKeys(n *yaml.Node, out []DuplicateKey) []DuplicateKey {
 		out = duplicateKeys(c, out)
 	}
 	return out
+}
+
+type aliasResolver struct {
+	p    *parser
+	done map[*yaml.Node]bool
+	path map[*yaml.Node]bool
+}
+
+func (p *parser) aliasResolver() *aliasResolver {
+	return &aliasResolver{p: p, done: map[*yaml.Node]bool{}, path: map[*yaml.Node]bool{}}
+}
+
+func (r *aliasResolver) resolve(n *yaml.Node) (*yaml.Node, error) {
+	at := n
+	for n.Kind == yaml.AliasNode && n.Alias != nil {
+		n = n.Alias
+	}
+	if r.path[n] {
+		return nil, r.p.errf(at, "alias *%s refers to a node that contains it", at.Value)
+	}
+	if r.done[n] {
+		return n, nil
+	}
+	r.path[n] = true
+	for i, c := range n.Content {
+		resolved, err := r.resolve(c)
+		if err != nil {
+			return nil, err
+		}
+		n.Content[i] = resolved
+	}
+	delete(r.path, n)
+	r.done[n] = true
+	return n, nil
 }
 
 func levenshtein(a, b string) int {

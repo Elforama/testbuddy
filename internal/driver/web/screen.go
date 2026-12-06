@@ -45,6 +45,7 @@ type rawNode struct {
 	B  [4]int `json:"b"`
 	C  string `json:"c"`
 	T  string `json:"t"`
+	OT string `json:"ot"`
 	ID string `json:"id"`
 	CD string `json:"cd"`
 	H  string `json:"h"`
@@ -129,7 +130,7 @@ func (d *Driver) snapshotIn(ctx context.Context, session string) ([]rawNode, err
 			Value string `json:"value"`
 		} `json:"result"`
 	}
-	expr := "window.__tb ? window.__tb.snapshot() : ''"
+	expr := "window.__tb && window.__tb.doc === document ? window.__tb.snapshot() : ''"
 	if err := d.page.callIn(ctx, session, "Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true}, &r); err != nil {
 		return nil, err
 	}
@@ -247,7 +248,7 @@ func (d *Driver) spliceFrames(ctx context.Context, nodes []rawNode) []rawNode {
 func (d *Driver) Screen(ctx context.Context) (*ui.Screen, error) {
 	seq := d.Seq()
 	var js string
-	err := d.eval(ctx, "window.__tb ? window.__tb.snapshot() : null", &js)
+	err := d.eval(ctx, "window.__tb && window.__tb.doc === document ? window.__tb.snapshot() : null", &js)
 	if err == nil && js == "" {
 		d.eval(ctx, pageJS, nil)
 		err = d.eval(ctx, "window.__tb.snapshot()", &js)
@@ -431,7 +432,7 @@ func (r rawNode) node() *ui.Node {
 		hint = ""
 	}
 	n := &ui.Node{Depth: r.D, Bounds: ui.Rect{L: r.B[0], T: r.B[1], R: r.B[2], B: r.B[3]}, Class: r.C,
-		Text: r.T, ID: r.ID, Desc: r.CD, Hint: hint, Value: r.V,
+		Text: r.T, AltText: r.OT, ID: r.ID, Desc: r.CD, Hint: hint, Value: r.V,
 		Clickable: r.F&1 != 0, Enabled: r.F&2 != 0, Focused: r.F&4 != 0, Scrollable: r.F&8 != 0,
 		Checked: r.F&16 != 0, Selected: r.F&32 != 0, Checkable: r.F&64 != 0, Password: r.F&128 != 0,
 		Editable: r.F&256 != 0, ShowingHint: r.F&2048 != 0, Visible: true, Modal: r.MO != 0, UnderModal: r.UM != 0}

@@ -25,25 +25,36 @@ func (r *Runner) runFlowCmd(ctx context.Context, c *flow.Command, f *flow.Flow) 
 		return "", err
 	}
 	if c.SubFlow != nil {
-		sub := c.SubFlow
-		if err := r.define(sub.Config.Env); err != nil {
-			return "", err
-		}
-		var err error
-		if len(sub.Config.OnFlowStart) > 0 {
-			err = r.runList(ctx, sub.Config.OnFlowStart, sub, nil)
-		}
-		if err == nil {
-			err = r.runList(ctx, sub.Commands, sub, nil)
-		}
-		if len(sub.Config.OnFlowComplete) > 0 {
-			if cerr := r.runList(ctx, sub.Config.OnFlowComplete, sub, nil); err == nil {
-				err = cerr
-			}
-		}
-		return "", err
+		return "", r.runSubFlow(ctx, c.SubFlow)
 	}
 	return "", r.runList(ctx, c.Commands, f, nil)
+}
+
+func (r *Runner) runSubFlow(ctx context.Context, sub *flow.Flow) error {
+	if err := r.define(sub.Config.Env); err != nil {
+		return err
+	}
+	if sub.Config.AppID != "" && !r.pinnedApp {
+		appID, err := r.eval(sub.Config.AppID)
+		if err != nil {
+			return err
+		}
+		defer func(parent string) { r.appID = parent }(r.appID)
+		r.appID = appID
+	}
+	var err error
+	if len(sub.Config.OnFlowStart) > 0 {
+		err = r.runList(ctx, sub.Config.OnFlowStart, sub, nil)
+	}
+	if err == nil {
+		err = r.runList(ctx, sub.Commands, sub, nil)
+	}
+	if len(sub.Config.OnFlowComplete) > 0 {
+		if cerr := r.runList(ctx, sub.Config.OnFlowComplete, sub, nil); err == nil {
+			err = cerr
+		}
+	}
+	return err
 }
 
 func (r *Runner) repeat(ctx context.Context, c *flow.Command, f *flow.Flow) (Status, error) {
@@ -109,19 +120,7 @@ func (r *Runner) retry(ctx context.Context, c *flow.Command, f *flow.Flow) (Stat
 		}
 		var err error
 		if c.SubFlow != nil {
-			sub := c.SubFlow
-			err = r.define(sub.Config.Env)
-			if err == nil && len(sub.Config.OnFlowStart) > 0 {
-				err = r.runList(ctx, sub.Config.OnFlowStart, sub, nil)
-			}
-			if err == nil {
-				err = r.runList(ctx, sub.Commands, sub, nil)
-			}
-			if len(sub.Config.OnFlowComplete) > 0 {
-				if cerr := r.runList(ctx, sub.Config.OnFlowComplete, sub, nil); err == nil {
-					err = cerr
-				}
-			}
+			err = r.runSubFlow(ctx, c.SubFlow)
 		} else {
 			err = r.runList(ctx, c.Commands, f, nil)
 		}
@@ -129,7 +128,7 @@ func (r *Runner) retry(ctx context.Context, c *flow.Command, f *flow.Flow) (Stat
 		if err == nil {
 			return "", nil
 		}
-		if !retryable(err) {
+		if !retryable(err) || ctx.Err() != nil || r.lost() {
 			return "", err
 		}
 		last = err
@@ -146,9 +145,9 @@ func retriesMade(maxRetries string) (int, error) {
 }
 
 func retryable(err error) bool {
-	if isFlowError(err) {
-		return true
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
 	}
 	var je *js.Error
-	return errors.As(err, &je) && !je.Syntax
+	return !errors.As(err, &je) || !je.Syntax
 }
