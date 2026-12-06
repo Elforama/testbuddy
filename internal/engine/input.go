@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/elforama/testbuddy/internal/driver"
+	"github.com/elforama/testbuddy/internal/flow"
 	"github.com/elforama/testbuddy/internal/ui"
 )
 
@@ -53,6 +55,21 @@ func (r *Runner) typeText(ctx context.Context, text string) error {
 	r.inputTarget = nil
 	r.invalidate()
 	res, err := r.Drv.TypeText(ctx, text, driver.ActionOpts{NoChangeMs: 300, Target: target})
+	if errors.Is(err, driver.ErrFocusNotTaken) && target != nil {
+		r.tracef("the device failed to type: %v", err)
+		r.tracef("the tap on %s was lost: tapping it again, then typing", target.ID)
+		if terr := r.tap(ctx, &flow.Command{Name: "tapOn", Selector: &flow.Selector{ID: regexp.QuoteMeta(target.ID)}}); terr != nil {
+			r.tracef("tapping %s again failed: %v", target.ID, terr)
+			r.inputTarget = nil
+			return err
+		}
+		if r.inputTarget != nil {
+			target = r.inputTarget
+		}
+		r.inputTarget = nil
+		r.invalidate()
+		res, err = r.Drv.TypeText(ctx, text, driver.ActionOpts{NoChangeMs: 300, Target: target})
+	}
 	if err != nil {
 		r.tracef("the device failed to type: %v", err)
 	} else {

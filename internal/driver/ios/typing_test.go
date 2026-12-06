@@ -146,3 +146,19 @@ func TestTypingAsksAgainOnlyWhenNoKeyWasSent(t *testing.T) {
 		}
 	}
 }
+
+func TestIssue562TypingWithoutFocusIsFocusNotTaken(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"expected keyboard focus on transfer-amount, observed none": true,
+		"typing did not start: the app did not answer":              false,
+	} {
+		r := newFakeRunner(t)
+		r.on("type", func(map[string]any) map[string]any { return map[string]any{"ok": false, "error": msg} })
+		d := newIOSDriver(t, r)
+		_, err := d.TypeText(ctxT(t), "25", driver.ActionOpts{})
+		var agentErr *wire.AgentError
+		if errors.Is(err, driver.ErrFocusNotTaken) != want || !errors.As(err, &agentErr) || err.Error() != "type: "+msg {
+			t.Errorf("%q: err = %v, focus not taken %v, want %v", msg, err, errors.Is(err, driver.ErrFocusNotTaken), want)
+		}
+	}
+}

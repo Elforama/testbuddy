@@ -271,7 +271,11 @@ func (d *Driver) TypeText(ctx context.Context, text string, o driver.ActionOpts)
 	if o.NoChangeMs == 0 {
 		o.NoChangeMs = 300
 	}
-	return d.action(ctx, "type", o, map[string]any{"text": text}, time.Duration(utf8.RuneCountInString(text))*40*time.Millisecond)
+	res, err := d.action(ctx, "type", o, map[string]any{"text": text}, time.Duration(utf8.RuneCountInString(text))*40*time.Millisecond)
+	if agentErr := (*wire.AgentError)(nil); errors.As(err, &agentErr) && strings.HasPrefix(agentErr.Msg, "expected keyboard focus on ") {
+		return res, driver.FocusNotTaken(err)
+	}
+	return res, err
 }
 
 func (d *Driver) EraseText(ctx context.Context, n int, o driver.ActionOpts) (driver.ActionResult, error) {
