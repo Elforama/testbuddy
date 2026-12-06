@@ -315,7 +315,7 @@ func (d *Driver) connectOnce(ctx context.Context, retried bool) error {
 		}
 		return d.notStarted(ctx, err, logTail, hung)
 	}
-	return d.adopt(c, port, hello)
+	return d.adoptStarted(c, port, hello)
 }
 
 var infoWait = 3 * time.Second
@@ -370,12 +370,20 @@ func dialAgent(port int, timeout, infoWait time.Duration) (_ *wire.Conn, _ hello
 }
 
 func (d *Driver) adopt(c *wire.Conn, port int, h hello) error {
+	return d.adoptConn(c, port, h, true)
+}
+
+func (d *Driver) adoptStarted(c *wire.Conn, port int, h hello) error {
+	return d.adoptConn(c, port, h, false)
+}
+
+func (d *Driver) adoptConn(c *wire.Conn, port int, h hello, enableService bool) error {
 	if d.closed.Load() {
 		c.Close()
 		return errDriverClosed
 	}
 	sub := c.Subscribe()
-	if os.Getenv("TB_NO_A11Y_SERVICE") == "" {
+	if enableService && os.Getenv("TB_NO_A11Y_SERVICE") == "" {
 		c.Call("sh", map[string]any{"cmd": `cur=$(settings get secure enabled_accessibility_services); case "$cur" in *` + noopService + `*) ;; null|"") settings put secure enabled_accessibility_services ` + noopService + ` ;; *) settings put secure enabled_accessibility_services "$cur:` + noopService + `" ;; esac`, "timeout": 5000}, 5*time.Second)
 		select {
 		case <-c.Done():
@@ -405,25 +413,27 @@ func (d *Driver) adopt(c *wire.Conn, port int, h hello) error {
 
 func (d *Driver) startAgent(ctx context.Context) error {
 	remote := "/data/local/tmp/tb-agent-" + agentHash() + ".apk"
-	out, _ := d.adb.Shell(ctx, "ls "+remote+" 2>/dev/null; "+killAgent+removeLeftLocation+"for f in /data/local/tmp/tb-agent-*.apk; do [ \"$f\" != \""+remote+"\" ] && rm -f \"$f\"; done; true")
-	if !strings.Contains(out, remote) {
-		tmp, err := os.CreateTemp("", "tb-agent-*.apk")
-		if err != nil {
-			return err
-		}
-		tmp.Write(agentAPK)
-		tmp.Close()
-		defer os.Remove(tmp.Name())
-		if _, err := d.adb.Run(ctx, "push", tmp.Name(), remote); err != nil {
-			return err
-		}
-	}
 	setup := ""
 	if os.Getenv("TB_NO_A11Y_SERVICE") == "" {
 		setup = serviceSetup(remote)
 	}
-	cmd := setup + fmt.Sprintf("CLASSPATH=%s nohup app_process / --nice-name=tb-agent dev.testbuddy.agent.Main > /data/local/tmp/tb-agent.log 2>&1 &", remote)
-	if _, err := d.adb.Shell(ctx, cmd); err != nil {
+	start := setup + fmt.Sprintf("CLASSPATH=%s nohup app_process / --nice-name=tb-agent dev.testbuddy.agent.Main > /data/local/tmp/tb-agent.log 2>&1 &", remote)
+	prepare := killAgent + removeLeftLocation + "for f in /data/local/tmp/tb-agent-*.apk; do [ \"$f\" != \"" + remote + "\" ] && rm -f \"$f\"; done; "
+	out, err := d.adb.Shell(ctx, prepare+"if [ -f "+remote+" ]; then echo "+remote+"; "+start+" fi")
+	if strings.Contains(out, remote) {
+		return err
+	}
+	tmp, err := os.CreateTemp("", "tb-agent-*.apk")
+	if err != nil {
+		return err
+	}
+	tmp.Write(agentAPK)
+	tmp.Close()
+	defer os.Remove(tmp.Name())
+	if _, err := d.adb.Run(ctx, "push", tmp.Name(), remote); err != nil {
+		return err
+	}
+	if _, err := d.adb.Shell(ctx, start); err != nil {
 		return err
 	}
 	return nil

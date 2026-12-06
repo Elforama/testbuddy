@@ -98,9 +98,11 @@ func TestConnectStartsAgentOfThisBuild(t *testing.T) {
 		t.Fatalf("adb calls:\n%s", strings.Join(s.joined(), "\n"))
 	}
 	prep := shells[0][3]
-	for _, want := range []string{"ls " + remoteAPK() + " 2>/dev/null", killAgent, "kill -9 $left",
+	start := "CLASSPATH=" + remoteAPK() + " nohup app_process / --nice-name=tb-agent dev.testbuddy.agent.Main > /data/local/tmp/tb-agent.log 2>&1 &"
+	for _, want := range []string{killAgent, "kill -9 $left",
 		"remove-test-provider $p; done; rm -f /data/local/tmp/tb-location-providers",
-		`for f in /data/local/tmp/tb-agent-*.apk; do [ "$f" != "` + remoteAPK() + `" ] && rm -f "$f"; done; true`} {
+		`for f in /data/local/tmp/tb-agent-*.apk; do [ "$f" != "` + remoteAPK() + `" ] && rm -f "$f"; done; ` +
+			"if [ -f " + remoteAPK() + " ]; then echo " + remoteAPK() + "; " + start + " fi"} {
 		if !strings.Contains(prep, want) {
 			t.Errorf("prepare command lacks %q:\n%s", want, prep)
 		}
@@ -114,7 +116,6 @@ func TestConnectStartsAgentOfThisBuild(t *testing.T) {
 	if _, err := os.Stat(pushes[0][3]); !os.IsNotExist(err) {
 		t.Errorf("the temporary APK %s was left behind", pushes[0][3])
 	}
-	start := "CLASSPATH=" + remoteAPK() + " nohup app_process / --nice-name=tb-agent dev.testbuddy.agent.Main > /data/local/tmp/tb-agent.log 2>&1 &"
 	if shells[1][3] != start {
 		t.Errorf("start command:\n%s\nwant:\n%s", shells[1][3], start)
 	}
@@ -132,7 +133,7 @@ func TestConnectStartWithoutPushAndWithNoopService(t *testing.T) {
 	s := stubADB(t, nil)
 	s.rules([]stubRule{
 		{match: "forward tcp:0", out: fmt.Sprint(a.port())},
-		{match: "shell ls ", out: remoteAPK() + "\n"},
+		{match: "tb-agent-*.apk", out: remoteAPK() + "\n"},
 	})
 	d := s.driver()
 	if err := d.connect(ctxT(t)); err != nil {
@@ -143,13 +144,19 @@ func TestConnectStartWithoutPushAndWithNoopService(t *testing.T) {
 	if containsAny(joined, " push ") {
 		t.Errorf("pushed although the device has the APK:\n%s", strings.Join(joined, "\n"))
 	}
-	var start string
+	var shells []string
 	for _, c := range s.calls() {
-		if len(c) > 3 && c[2] == "shell" && strings.Contains(c[3], "app_process") {
-			start = c[3]
+		if len(c) > 3 && c[2] == "shell" {
+			shells = append(shells, c[3])
 		}
 	}
+	if len(shells) != 1 {
+		t.Fatalf("issue #570: %d adb shells to start the agent, want 1:\n%s", len(shells), strings.Join(shells, "\n"))
+	}
+	start := shells[0]
 	for _, want := range []string{
+		killAgent + removeLeftLocation,
+		"if [ -f " + remoteAPK() + " ]; then echo " + remoteAPK() + "; inst=$(pm path ",
 		"inst=$(pm path " + agentPackage + " 2>/dev/null | sed 's/^package://'); ",
 		`if [ -z "$inst" ] || ! cmp -s "$inst" ` + remoteAPK() + `; then `,
 		`res=$(pm install -r -t ` + remoteAPK() + ` 2>&1); `,
@@ -160,8 +167,8 @@ func TestConnectStartWithoutPushAndWithNoopService(t *testing.T) {
 			t.Errorf("start command lacks %q:\n%s", want, start)
 		}
 	}
-	if len(a.shCmds()) != 1 {
-		t.Errorf("adopt sent %d service commands, want 1", len(a.shCmds()))
+	if len(a.shCmds()) != 0 {
+		t.Errorf("issue #570: adopt sent %d service commands right after the start shell enabled the service, want 0", len(a.shCmds()))
 	}
 }
 
