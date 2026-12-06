@@ -224,6 +224,13 @@ func (d *Driver) PressKey(ctx context.Context, key string, o driver.ActionOpts) 
 	return d.action(ctx, "key", o, map[string]any{"code": code}, 0)
 }
 
+func (d *Driver) CaretToEnd(ctx context.Context) error {
+	_, err := d.action(ctx, "key", driver.ActionOpts{NoChangeMs: 100}, map[string]any{"code": keyMoveEnd}, 0)
+	return err
+}
+
+const keyMoveEnd = 123
+
 func (d *Driver) HideKeyboard(ctx context.Context) error {
 	pending := 1000
 	if ci.On() {

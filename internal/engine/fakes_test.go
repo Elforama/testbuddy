@@ -79,6 +79,7 @@ type fakeDriver struct {
 	onLaunch  func(app string)
 	pkg       func() string
 	onLink    func(link string)
+	onCaret   func()
 }
 
 type launchCall struct {
@@ -385,6 +386,14 @@ func (f *fakeDriver) PressKey(ctx context.Context, k string, o driver.ActionOpts
 }
 
 func (f *fakeDriver) HideKeyboard(ctx context.Context) error { return f.record("HideKeyboard") }
+
+func (f *fakeDriver) CaretToEnd(ctx context.Context) error {
+	err := f.record("CaretToEnd")
+	if on := f.onCaret; err == nil && on != nil {
+		on()
+	}
+	return err
+}
 
 func (f *fakeDriver) Screenshot(ctx context.Context, s float64, fm string) ([]byte, error) {
 	err := f.record("Screenshot", s, fm)

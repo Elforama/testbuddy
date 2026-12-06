@@ -84,6 +84,14 @@ func (r *Runner) refocus(ctx context.Context, was *ui.Node) {
 	r.tracef("not found with the keyboard hidden either: tapping %s to give it back its focus and keyboard", nodeDesc(field))
 	if _, err := r.Drv.Tap(ctx, field.Bounds.CX(), field.Bounds.CY(), driver.ActionOpts{NoChangeMs: 300}); err != nil {
 		r.tracef("tapping the field failed: %v", err)
+		r.invalidate()
+		return
+	}
+	if ender, ok := r.Drv.(driver.CaretEnder); ok && !field.ShowingHint && field.Text != "" {
+		r.tracef("moving the caret back to the end of the field's text")
+		if err := ender.CaretToEnd(ctx); err != nil {
+			r.tracef("moving the caret to the end failed: %v", err)
+		}
 	}
 	r.invalidate()
 }
