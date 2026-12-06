@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elforama/testbuddy/internal/device"
+	"github.com/elforama/testbuddy/internal/driver"
 	"github.com/elforama/testbuddy/internal/engine"
 	"github.com/elforama/testbuddy/internal/flow"
 )
@@ -44,6 +46,8 @@ func TestIssue504ScaledFrameTapsLandInChrome(t *testing.T) {
 		"/same-stretch":  scaled("/inner", "scale(0.5, 0.75)"),
 		"/cross":         scaled(crossURL, "scale(0.5)"),
 		"/cross-stretch": scaled(crossURL, "scale(0.75, 0.5)"),
+		"/fractional": page(`<div style="width:333.33px;height:333.33px">
+<iframe src="` + crossURL + `" style="width:100%;height:100%;border:1px solid;padding:3px;box-sizing:border-box"></iframe></div>`),
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, ok := pages[r.URL.Path]
@@ -77,5 +81,33 @@ func TestIssue504ScaledFrameTapsLandInChrome(t *testing.T) {
 		if res := engine.New(d, o).RunFlow(ctx, f); res.Status != engine.Passed {
 			t.Errorf("%s: %v\ntrace:\n%s", path, res.Err, trace.String())
 		}
+	}
+
+	if err := d.LaunchApp(ctx, srv.URL+"/fractional", driver.LaunchOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	var frame *rawFrame
+	for end := time.Now().Add(10 * time.Second); frame == nil && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		var js string
+		if err := d.eval(ctx, "window.__tb ? window.__tb.snapshot() : ''", &js); err != nil || js == "" {
+			continue
+		}
+		var snap struct {
+			Nodes []rawNode `json:"nodes"`
+		}
+		if err := json.Unmarshal([]byte(js), &snap); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range snap.Nodes {
+			if n.Frame != nil {
+				frame = n.Frame
+			}
+		}
+	}
+	if frame == nil {
+		t.Fatal("/fractional: no frame node in the snapshot")
+	}
+	if frame.SX != 1 || frame.SY != 1 {
+		t.Errorf("/fractional: unscaled frame got scale %v x %v, want exactly 1", frame.SX, frame.SY)
 	}
 }

@@ -602,8 +602,8 @@
     const r = el.getBoundingClientRect();
     let cs = null;
     try { cs = (el.ownerDocument.defaultView || window).getComputedStyle(el); } catch (e) {}
-    const sx = el.offsetWidth > 0 && r.width > 0 ? r.width / el.offsetWidth : 1;
-    const sy = el.offsetHeight > 0 && r.height > 0 ? r.height / el.offsetHeight : 1;
+    const sx = el.offsetWidth > 0 && Math.abs(r.width - el.offsetWidth) >= 1 ? r.width / el.offsetWidth : 1;
+    const sy = el.offsetHeight > 0 && Math.abs(r.height - el.offsetHeight) >= 1 ? r.height / el.offsetHeight : 1;
     return {
       x: r.x + (cs ? (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0) : 0) * sx,
       y: r.y + (cs ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0) : 0) * sy,
