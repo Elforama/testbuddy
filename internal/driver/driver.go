@@ -108,6 +108,10 @@ type CheckedTextTyper interface {
 	TypeTextChecked(context.Context, string, ActionOpts) (ActionResult, error)
 }
 
+type CaretEnder interface {
+	CaretToEnd(context.Context) error
+}
+
 type NetworkMock struct {
 	URL     string
 	Method  string
