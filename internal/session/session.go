@@ -124,16 +124,16 @@ func describe(req daemon.Request) string {
 	return what
 }
 
-func (s *Service) lockOpen(d *Dev, req daemon.Request, send func(daemon.Response)) error {
+func (s *Service) lockOpen(ctx context.Context, d *Dev, req daemon.Request, send func(daemon.Response)) error {
 	var a struct {
 		NoWait bool `json:"no_wait"`
 	}
 	json.Unmarshal(req.Args, &a)
-	return s.lockFor(d, describe(req), a.NoWait, send)
+	return s.lockFor(ctx, d, describe(req), a.NoWait, send)
 }
 
-func (s *Service) lockFor(d *Dev, what string, noWait bool, send func(daemon.Response)) error {
-	if err := s.waitLock(d, what, noWait, send); err != nil {
+func (s *Service) lockFor(ctx context.Context, d *Dev, what string, noWait bool, send func(daemon.Response)) error {
+	if err := s.waitLockCtx(ctx, d, what, noWait, send); err != nil {
 		return err
 	}
 	if d.closed {
@@ -145,6 +145,32 @@ func (s *Service) lockFor(d *Dev, what string, noWait bool, send func(daemon.Res
 }
 
 func (s *Service) waitLock(d *Dev, what string, noWait bool, send func(daemon.Response)) error {
+	return s.waitLockCtx(context.Background(), d, what, noWait, send)
+}
+
+func lockCtx(ctx context.Context, mu *sync.Mutex) error {
+	if ctx.Done() == nil {
+		mu.Lock()
+		return nil
+	}
+	got := make(chan struct{})
+	go func() {
+		mu.Lock()
+		close(got)
+	}()
+	select {
+	case <-got:
+		return nil
+	case <-ctx.Done():
+		go func() {
+			<-got
+			mu.Unlock()
+		}()
+		return ctx.Err()
+	}
+}
+
+func (s *Service) waitLockCtx(ctx context.Context, d *Dev, what string, noWait bool, send func(daemon.Response)) error {
 	if !d.mu.TryLock() {
 		busy := func() string {
 			if r := d.holder.Load(); r != nil {
@@ -155,20 +181,28 @@ func (s *Service) waitLock(d *Dev, what string, noWait bool, send func(daemon.Re
 		if noWait {
 			return fmt.Errorf("%s is running a command: %s; without --no-wait this one waits for it", s.labelOf(d), busy())
 		}
-		if send == nil {
-			d.mu.Lock()
-		} else {
-			noted := make(chan struct{})
-			t := time.AfterFunc(queuedNoteAfter, func() {
+		var t *time.Timer
+		noted := make(chan struct{})
+		if send != nil {
+			t = time.AfterFunc(queuedNoteAfter, func() {
 				send(daemon.Response{Stderr: true, Text: fmt.Sprintf("waiting for the command running on %s: %s\n", s.labelOf(d), busy())})
 				close(noted)
 			})
-			d.mu.Lock()
-			if !t.Stop() {
-				<-noted
+		}
+		err := lockCtx(ctx, &d.mu)
+		if t != nil && !t.Stop() {
+			<-noted
+			if err == nil {
 				send(daemon.Response{Stderr: true, Text: "now running " + what + "\n"})
 			}
 		}
+		if err != nil {
+			return fmt.Errorf("gave up waiting for %s: %w", s.labelOf(d), err)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		d.mu.Unlock()
+		return fmt.Errorf("gave up before running on %s: %w", s.labelOf(d), err)
 	}
 	d.holder.Store(&running{what: what, since: time.Now()})
 	return nil
@@ -658,7 +692,7 @@ func (s *Service) open(ctx context.Context, req daemon.Request, send func(daemon
 	if a.App == "" {
 		return daemon.Response{OK: true, Text: connected + s.frontLine(ctx, d) + s.pathsLine(ctx, d, req.Cwd)}
 	}
-	if err := s.lockOpen(d, req, send); err != nil {
+	if err := s.lockOpen(ctx, d, req, send); err != nil {
 		return fail(1, "%v", err)
 	}
 	hadApp, hadFlowApp := d.AppID, d.flowApp

@@ -25,6 +25,60 @@ func blockTyping(f *fakeDriver) (started, unblock chan struct{}) {
 	return started, unblock
 }
 
+func TestIssue506QueuedDoGivesUpWhenClientGoes(t *testing.T) {
+	t.Setenv("TB_HOME", t.TempDir())
+	s := New()
+	f := newFake("emulator-5554", "Pixel 7", device.Android)
+	f.show(loginScreen()...)
+	d := addDev(s, f, "alice")
+	d.AppID = "com.app"
+	started, unblock := blockTyping(f)
+	firstDone := make(chan struct{})
+	go func() {
+		call(t, s.do, map[string]any{"device": "alice", "commands": "inputText: first"}, "")
+		close(firstDone)
+	}()
+	waitFor(t, started, "the first do's step")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	queuedDone := make(chan daemon.Response, 1)
+	go func() {
+		r, _ := callCtx(t, ctx, s.do, map[string]any{"device": "alice", "app": "com.other", "commands": "inputText: second"}, "")
+		queuedDone <- r
+	}()
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	ended := false
+	select {
+	case r := <-queuedDone:
+		ended = true
+		if r.Exit == 0 {
+			t.Errorf("the queued do whose client went away reported success: %+v", r)
+		}
+	case <-time.After(time.Second):
+		t.Errorf("the queued do whose client went away still waits for the device a second after its cancel")
+	}
+	close(unblock)
+	<-firstDone
+	if !ended {
+		select {
+		case <-queuedDone:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the queued do never ended")
+		}
+	}
+	d.mu.Lock()
+	app := d.AppID
+	d.mu.Unlock()
+	if app != "com.app" {
+		t.Errorf("the queued do was cancelled before it got the device, yet it switched the session's app to %q", app)
+	}
+	r, _ := call(t, s.do, map[string]any{"device": "alice", "commands": "inputText: third"}, "")
+	if r.Exit != 0 {
+		t.Errorf("a do after the cancelled one could not get the device: %+v", r)
+	}
+}
+
 func waitFor(t *testing.T, ch <-chan struct{}, what string) {
 	t.Helper()
 	select {
@@ -87,7 +141,7 @@ func TestCloseWaitsForRunningCommand(t *testing.T) {
 					t.Errorf("closed %d, released %d: want the agent released once", f.closed, f.released)
 				}
 			})
-			if err := s.lockOpen(d, daemon.Request{}, nil); err == nil || !strings.Contains(err.Error(), "was closed") {
+			if err := s.lockOpen(context.Background(), d, daemon.Request{}, nil); err == nil || !strings.Contains(err.Error(), "was closed") {
 				t.Errorf("a command after the close: %v", err)
 				if err == nil {
 					d.mu.Unlock()
@@ -248,7 +302,7 @@ func TestCloseCancelledWhileWaiting(t *testing.T) {
 			t.Errorf("a cancelled close closed the driver %d times", f.closed)
 		}
 	})
-	if err := s.lockOpen(d, daemon.Request{}, nil); err != nil {
+	if err := s.lockOpen(context.Background(), d, daemon.Request{}, nil); err != nil {
 		t.Errorf("the session after a cancelled close: %v", err)
 	} else {
 		d.mu.Unlock()
