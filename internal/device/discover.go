@@ -83,11 +83,26 @@ func ADB() string {
 	return guess
 }
 
+type onlyPlatformKey struct{}
+
+func OnlyPlatform(ctx context.Context, p Platform) context.Context {
+	if p == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, onlyPlatformKey{}, p)
+}
+
 func List(ctx context.Context) []Info {
+	only, _ := ctx.Value(onlyPlatformKey{}).(Platform)
+	wanted := func(p Platform) bool { return only == "" || only == p }
 	var out []Info
-	out = append(out, listAndroid(ctx)...)
-	out = append(out, listIOS(ctx)...)
-	if WebAvailable() {
+	if wanted(Android) {
+		out = append(out, listAndroid(ctx)...)
+	}
+	if wanted(IOS) {
+		out = append(out, listIOS(ctx)...)
+	}
+	if wanted(Web) && WebAvailable() {
 		out = append(out, WebDevice(1))
 	}
 	return out

@@ -245,7 +245,7 @@ func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
 	defer cancel()
 
 	platform := strings.ToLower(a.str("platform"))
-	all := listDevices(ctx)
+	all := listDevices(device.OnlyPlatform(ctx, device.Platform(platform)))
 	var devs []device.Info
 	for _, d := range all {
 		if platform == "" || string(d.Platform) == platform {
@@ -337,7 +337,7 @@ func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
 	}
 	if phones(devs) == 0 && single && !ci.On() && needsPhone(plan) && startDevice(ctx, device.Platform(platform), func(s string) { fmt.Fprintln(os.Stderr, s) }) {
 		devs = nil
-		for _, d := range listDevices(ctx) {
+		for _, d := range listDevices(device.OnlyPlatform(ctx, device.Platform(platform))) {
 			if platform == "" || string(d.Platform) == platform {
 				devs = append(devs, d)
 			}
