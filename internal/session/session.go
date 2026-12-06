@@ -47,6 +47,26 @@ type Dev struct {
 	holder       atomic.Pointer[running]
 
 	stepsMu sync.Mutex
+
+	logsMu sync.Mutex
+	logs   []string
+}
+
+func (d *Dev) keepLog(e engine.Event) {
+	if e.Log == "" {
+		return
+	}
+	d.logsMu.Lock()
+	d.logs = append(d.logs, e.Log)
+	d.logsMu.Unlock()
+}
+
+func (d *Dev) takeLogs() []string {
+	d.logsMu.Lock()
+	defer d.logsMu.Unlock()
+	l := d.logs
+	d.logs = nil
+	return l
 }
 
 func (d *Dev) shut(stopAgent bool) error {
@@ -514,7 +534,7 @@ func (s *Service) connect(ctx context.Context, info device.Info, name, owner str
 	}
 	ev, stopEvents := drv.Events()
 	d := &Dev{Info: info, Name: name, owner: owner, Drv: drv, refs: look.NewRefs(), lock: lock, unwatch: make(chan struct{})}
-	d.runner = engine.New(drv, engine.Options{ArtifactsDir: filepath.Join(daemon.Dir(), "artifacts")})
+	d.runner = engine.New(drv, engine.Options{ArtifactsDir: filepath.Join(daemon.Dir(), "artifacts"), Reporter: engine.ReporterFunc(d.keepLog)})
 	markDialogs(d)
 	s.mu.Lock()
 	if s.stopping {
