@@ -203,6 +203,16 @@ var ErrTypingVerificationUnavailable = errors.New("focused field verification un
 
 var ErrNoSuchKey = errors.New("no such key")
 
+var ErrFocusNotTaken = errors.New("the field did not take the keyboard focus")
+
+func FocusNotTaken(err error) error { return focusNotTaken{err} }
+
+type focusNotTaken struct{ err error }
+
+func (e focusNotTaken) Error() string        { return e.err.Error() }
+func (e focusNotTaken) Unwrap() error        { return e.err }
+func (e focusNotTaken) Is(target error) bool { return target == ErrFocusNotTaken }
+
 func NoSuchKey(msg string) error { return noSuchKey(msg) }
 
 type noSuchKey string
