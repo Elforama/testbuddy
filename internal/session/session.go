@@ -43,6 +43,7 @@ type Dev struct {
 	agentStopped bool
 	dialogMark   int
 	watching     atomic.Int32
+	unwatch      chan struct{}
 	holder       atomic.Pointer[running]
 
 	stepsMu sync.Mutex
@@ -59,6 +60,9 @@ func (d *Dev) shut(stopAgent bool) error {
 	}
 	if !d.closed {
 		d.closed = true
+		if d.unwatch != nil {
+			close(d.unwatch)
+		}
 		if stop {
 			release()
 		} else {
@@ -475,7 +479,7 @@ func (s *Service) connect(ctx context.Context, info device.Info, name, owner str
 		return nil, err
 	}
 	ev, stopEvents := drv.Events()
-	d := &Dev{Info: info, Name: name, owner: owner, Drv: drv, refs: look.NewRefs(), lock: lock}
+	d := &Dev{Info: info, Name: name, owner: owner, Drv: drv, refs: look.NewRefs(), lock: lock, unwatch: make(chan struct{})}
 	d.runner = engine.New(drv, engine.Options{ArtifactsDir: filepath.Join(daemon.Dir(), "artifacts")})
 	markDialogs(d)
 	s.mu.Lock()
@@ -494,13 +498,7 @@ func (s *Service) connect(ctx context.Context, info device.Info, name, owner str
 	}
 	s.mu.Unlock()
 	go func() {
-		dropped := false
-		for e := range ev {
-			if e.Kind == "disconnected" {
-				dropped = true
-				break
-			}
-		}
+		dropped := watchForDrop(ev, d.unwatch)
 		stopEvents()
 		if !dropped {
 			return
@@ -948,4 +946,20 @@ func (s *Service) closeDev(ctx context.Context, d *Dev) (string, error) {
 	}
 	s.mu.Unlock()
 	return label, d.shut(true)
+}
+
+func watchForDrop(ev <-chan driver.Event, unwatch <-chan struct{}) bool {
+	for {
+		select {
+		case e, ok := <-ev:
+			if !ok {
+				return false
+			}
+			if e.Kind == "disconnected" {
+				return true
+			}
+		case <-unwatch:
+			return false
+		}
+	}
 }
