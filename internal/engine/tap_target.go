@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elforama/testbuddy/internal/ci"
+	"github.com/elforama/testbuddy/internal/driver"
 	"github.com/elforama/testbuddy/internal/flow"
 	"github.com/elforama/testbuddy/internal/match"
 	"github.com/elforama/testbuddy/internal/occlusion"
@@ -39,11 +40,7 @@ func (r *Runner) findUnderKeyboard(ctx context.Context, sel *match.Selector, tim
 		}
 	}
 	if s != nil && s.Keyboard {
-		r.tracef("not found while the keyboard is up: hiding it (it may cover the element) and looking again")
-		if herr := r.Drv.HideKeyboard(ctx); herr != nil {
-			r.tracef("hiding the keyboard failed: %v", herr)
-		}
-		r.invalidate()
+		return r.findWithKeyboardHidden(ctx, sel, s, max(timeout-time.Since(start), 0), settle)
 	}
 	return r.findStableAway(ctx, sel, max(timeout-time.Since(start), 0), settle)
 }
@@ -55,12 +52,52 @@ func (r *Runner) findWithin(ctx context.Context, sel *match.Selector, timeout, s
 	if timeout > keyboardGrace || !errors.As(err, &nf) || ctx.Err() != nil || s == nil || !s.Keyboard {
 		return n, s, away, err
 	}
+	return r.findWithKeyboardHidden(ctx, sel, s, timeout, settle)
+}
+
+func (r *Runner) findWithKeyboardHidden(ctx context.Context, sel *match.Selector, shown *ui.Screen, timeout, settle time.Duration) (*ui.Node, *ui.Screen, string, error) {
+	field := focusedAppField(shown)
 	r.tracef("not found while the keyboard is up: hiding it (it may cover the element) and looking again")
 	if herr := r.Drv.HideKeyboard(ctx); herr != nil {
 		r.tracef("hiding the keyboard failed: %v", herr)
 	}
 	r.invalidate()
-	return r.findStableAway(ctx, sel, timeout, settle)
+	n, s, away, err := r.findStableAway(ctx, sel, timeout, settle)
+	var nf *NotFound
+	if field != nil && field.Editable && errors.As(err, &nf) && ctx.Err() == nil {
+		r.refocus(ctx, field)
+	}
+	return n, s, away, err
+}
+
+func (r *Runner) refocus(ctx context.Context, was *ui.Node) {
+	r.invalidate()
+	s, err := r.read(ctx)
+	if err != nil || s.Keyboard {
+		return
+	}
+	field := sameField(s, was)
+	if field == nil {
+		r.tracef("not found with the keyboard hidden either, and %s that had focus is gone: leaving the keyboard hidden", nodeDesc(was))
+		return
+	}
+	r.tracef("not found with the keyboard hidden either: tapping %s to give it back its focus and keyboard", nodeDesc(field))
+	if _, err := r.Drv.Tap(ctx, field.Bounds.CX(), field.Bounds.CY(), driver.ActionOpts{NoChangeMs: 300}); err != nil {
+		r.tracef("tapping the field failed: %v", err)
+	}
+	r.invalidate()
+}
+
+func sameField(s *ui.Screen, was *ui.Node) *ui.Node {
+	for _, n := range s.Nodes {
+		if !n.Editable || n.Class != was.Class {
+			continue
+		}
+		if was.ID != "" && n.ID == was.ID || was.ID == "" && n.Bounds == was.Bounds {
+			return n
+		}
+	}
+	return nil
 }
 
 const bringBackWait = 5 * time.Second
