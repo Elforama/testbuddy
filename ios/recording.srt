@@ -1,0 +1,104 @@
+1
+00:00:08,852 --> 00:00:17,968
+Launch app "dev.testbuddy.bench"
+
+2
+00:00:17,968 --> 00:00:19,268
+Tap on id: scenario_journey
+
+3
+00:00:19,268 --> 00:00:27,962
+Tap on id: login
+
+4
+00:00:27,962 --> 00:00:27,981
+Assert that "Enter a username and password" is visible
+
+5
+00:00:27,981 --> 00:00:29,346
+Tap on id: username
+
+6
+00:00:29,346 --> 00:00:33,479
+Input text buddy
+
+7
+00:00:33,479 --> 00:00:34,586
+Tap on id: password
+
+8
+00:00:34,586 --> 00:00:35,588
+Input text secret
+
+9
+00:00:35,588 --> 00:00:36,683
+Tap on id: login
+
+10
+00:00:36,683 --> 00:00:37,325
+Assert that "Welcome, buddy" is visible
+
+11
+00:00:37,325 --> 00:00:38,927
+Tap on "Item 3"
+
+12
+00:00:38,927 --> 00:00:38,950
+Assert that "Item 3 details" is visible
+
+13
+00:00:38,950 --> 00:00:38,968
+Assert that "4.8 stars" is visible
+
+14
+00:00:38,968 --> 00:00:40,195
+Tap on id: add_to_cart
+
+15
+00:00:40,195 --> 00:00:41,340
+Tap on id: add_to_cart
+
+16
+00:00:41,340 --> 00:00:41,359
+Assert that "In cart: 2" is visible
+
+17
+00:00:41,359 --> 00:00:42,480
+Tap on id: back
+
+18
+00:00:42,480 --> 00:00:42,562
+Assert that "Cart: 2" is visible
+
+19
+00:00:42,562 --> 00:00:45,112
+Scroll DOWN until "Item 30" is visible
+
+20
+00:00:45,112 --> 00:00:46,350
+Tap on "Item 30"
+
+21
+00:00:46,350 --> 00:00:46,377
+Assert that "Item 30 details" is visible
+
+22
+00:00:46,377 --> 00:00:47,613
+Tap on id: back
+
+23
+00:00:47,613 --> 00:00:49,441
+Scroll DOWN until id: load_more is visible
+
+24
+00:00:49,441 --> 00:00:50,622
+Tap on id: load_more
+
+25
+00:00:50,622 --> 00:00:52,273
+Scroll DOWN until "Item 45" is visible
+
+26
+00:00:52,273 --> 00:00:52,572
+Tap on id: open_live
+
