@@ -201,6 +201,11 @@ func isFlowError(err error) bool {
 	return errors.As(err, &me) || errors.As(err, &nf)
 }
 
+func (r *Runner) lost() bool {
+	lc, ok := r.Drv.(driver.LostChecker)
+	return ok && lc.Lost() != nil
+}
+
 func (r *Runner) jsEngine() *js.Engine {
 	if r.js == nil {
 		if r.opts.JS != nil {
