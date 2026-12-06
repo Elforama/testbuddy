@@ -67,4 +67,16 @@ final class FrontTests: XCTestCase {
         XCTAssertEqual(front, safari)
         XCTAssertEqual(Front.pick(active: [bench, safari], background: [], springboardPid: sb.pid, isForeground: noState), bench)
     }
+
+    func testIssue563TheSafariViewShownOverTheAppIsOnScreen() {
+        let service: Int32 = 12025
+        let shown = Front.Shown(pid: service, over: bench.pid)
+        XCTAssertTrue(Front.onScreen(service, foreground: bench.pid, springboard: sb.pid, browser: shown),
+                      "the Safari view's page changes come from its own process")
+        XCTAssertFalse(Front.onScreen(service, foreground: bench.pid, springboard: sb.pid, browser: nil))
+        XCTAssertFalse(Front.onScreen(service, foreground: 777, springboard: sb.pid, browser: shown),
+                       "a Safari view seen over another app is not on screen")
+        XCTAssertTrue(Front.onScreen(bench.pid, foreground: bench.pid, springboard: sb.pid, browser: nil))
+        XCTAssertTrue(Front.onScreen(sb.pid, foreground: bench.pid, springboard: sb.pid, browser: nil))
+    }
 }

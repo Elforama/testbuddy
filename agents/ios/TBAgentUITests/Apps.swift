@@ -19,6 +19,7 @@ final class Apps {
     private var sbProcess: NSObject?
     private var sbProcessPid: Int32 = 0
     private var last: SeenProcess?
+    private var browser: Front.Shown?
     private let background = PerPid<Bool>(keepEnded: true)
     private var apps: [String: XCUIApplication] = [:]
 
@@ -51,8 +52,12 @@ final class Apps {
 
     func onScreen(pid: Int32) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        if dirty || fgPid == 0 || pid == 0 { return true }
-        return pid == fgPid || pid == springboardPid
+        if dirty { return true }
+        return Front.onScreen(pid, foreground: fgPid, springboard: springboardPid, browser: browser)
+    }
+
+    func noteBrowser(_ shown: Front.Shown?) {
+        lock.lock(); browser = shown; lock.unlock()
     }
 
     func isSpringboardBehind(pid: Int32) -> Bool {
