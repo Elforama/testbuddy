@@ -159,76 +159,42 @@ func TestStopKillClear(t *testing.T) {
 
 func TestSetPermissions(t *testing.T) {
 	cases := []struct {
-		name  string
-		perms map[string]string
-		grant []string
+		name     string
+		perms    map[string]string
+		settings map[string]string
 	}{
-		{"one", map[string]string{"camera": "allow", "microphone": "deny"}, []string{"videoCapture"}},
-		{"case", map[string]string{"Location": "ALLOW"}, []string{"geolocation"}},
-		{"group", map[string]string{"clipboard": "allow"}, []string{"clipboardReadWrite", "clipboardSanitizedWrite"}},
-		{"none", map[string]string{"camera": "deny", "unknown": "allow"}, nil},
-		{"all", map[string]string{"all": "allow"}, []string{"audioCapture", "clipboardReadWrite", "clipboardSanitizedWrite", "geolocation", "midi", "notifications", "sensors", "videoCapture"}},
+		{"one", map[string]string{"camera": "allow", "microphone": "deny"}, map[string]string{"camera": "granted", "microphone": "denied"}},
+		{"case", map[string]string{"Location": "ALLOW"}, map[string]string{"geolocation": "granted"}},
+		{"group", map[string]string{"clipboard": "unset"}, map[string]string{"clipboard-read": "prompt", "clipboard-write": "granted"}},
+		{"unknown", map[string]string{"camera": "deny", "unknown": "allow", "location": "sometimes"}, map[string]string{"camera": "denied"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			page, browser := newFakeCDP(t), newFakeCDP(t)
+			chrome := newChromePermissionState(browser)
 			d := newWebDriver(t, page, browser)
 			if err := d.SetPermissions(ctxT(t), "https://shop.example.com/x", c.perms); err != nil {
 				t.Fatal(err)
 			}
-			methods := browser.methods()
-			if len(methods) == 0 || methods[0] != "Browser.resetPermissions" {
-				t.Fatalf("browser commands %v", methods)
+			if got := chrome.settings["https://shop.example.com"]; !reflect.DeepEqual(got, c.settings) {
+				t.Errorf("%v set %v, want %v", c.perms, got, c.settings)
 			}
-			grants := browser.calls("Browser.grantPermissions")
-			if c.grant == nil {
-				if len(grants) != 0 {
-					t.Errorf("granted %v", grants)
-				}
-				return
-			}
-			if len(grants) != 1 {
-				t.Fatalf("grants %v", methods)
-			}
-			p := grants[0].params()
-			var got []string
-			for _, g := range p["permissions"].([]any) {
-				got = append(got, g.(string))
-			}
-			sortStrings(got)
-			if p["origin"] != "https://shop.example.com" || !reflect.DeepEqual(got, c.grant) {
-				t.Errorf("grant %v", p)
+			if n := len(browser.calls("Browser.setPermission")); n != len(c.settings) {
+				t.Errorf("%d setPermission calls, want %d: %v", n, len(c.settings), browser.methods())
 			}
 		})
 	}
 }
 
-func sortStrings(s []string) {
-	for i := range s {
-		for j := i + 1; j < len(s); j++ {
-			if s[j] < s[i] {
-				s[i], s[j] = s[j], s[i]
-			}
-		}
-	}
-}
-
 func TestSetPermissionsFallbacks(t *testing.T) {
 	page, browser := newFakeCDP(t), newFakeCDP(t)
-	chrome := newChromePermissions(browser, "clipboardSanitizedWrite")
+	chrome := newChromePermissionState(browser, "clipboard-write")
 	d := newWebDriver(t, page, browser)
 	if err := d.SetPermissions(ctxT(t), "https://a.example/", map[string]string{"clipboard": "allow", "camera": "allow"}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(browser.calls("Browser.grantPermissions")); n != 5 {
-		t.Errorf("%d grant calls, want 1 + 3 one by one + 1 final", n)
-	}
-	if got := chrome.grantedFor("https://a.example"); !reflect.DeepEqual(got, []string{"clipboardReadWrite", "videoCapture"}) {
+	if got := chrome.grantedFor("https://a.example"); !reflect.DeepEqual(got, []string{"camera", "clipboard-read"}) {
 		t.Errorf("granted %v", got)
-	}
-	browser.on("Browser.resetPermissions", func(cdpMsg) any { return errReply{cdpError{Message: "x"}} })
-	if err := d.SetPermissions(ctxT(t), "https://a.example/", nil); err == nil {
-		t.Error("reset failure not reported")
 	}
 	browser.reset()
 	if err := d.SetPermissions(ctxT(t), "about:blank", map[string]string{"camera": "allow"}); err != nil || len(browser.calls("")) != 0 {
