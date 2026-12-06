@@ -1,0 +1,2 @@
+recording.mp4: could not check the video's sync (13 of 24 touches line up with a change on screen); drawn by tb's clock
+the video shows no captions or touches: ffmpeg could not draw on the video: signal: killed:  / context deadline exceeded:
