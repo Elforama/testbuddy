@@ -102,6 +102,7 @@ final class Tree {
         var keyboard = false
         var springboardAlert: [UInt8]?
         var appBundle = fg.bundle, appPid = fg.pid
+        var shown: Front.Shown?
 
         if fg.bundle == Apps.springboard {
             let sb = try snapshot(bundle: Apps.springboard, pid: fg.pid, mode: mode)
@@ -134,9 +135,11 @@ final class Tree {
             let snap = try snapshot(bundle: appBundle, pid: appPid, mode: mode)
             windows += appWindow(snap, bundle: appBundle, pid: appPid, keyboard: &keyboard, active: springboardAlert == nil, seen: &seen)
             if springboardAlert == nil, let browser = browserWindow(over: appBundle, host: snap, appFrame: seen.appFrame) {
-                windows.insert(browser, at: 0)
+                windows.insert(browser.bytes, at: 0)
+                shown = browser.pid.map { Front.Shown(pid: $0, over: appPid) }
             }
         }
+        Apps.shared.noteBrowser(shown)
         if let a = springboardAlert { windows.insert(a, at: 0) }
         seen.keyboard = keyboard
         let out = JW(capacity: windows.reduce(16) { $0 + $1.count + 1 }).arr()
@@ -144,7 +147,7 @@ final class Tree {
         return (out.end().bytes, keyboard)
     }
 
-    private func browserWindow(over bundle: String, host: XCUIElementSnapshot, appFrame lastAppFrame: CGRect) -> [UInt8]? {
+    private func browserWindow(over bundle: String, host: XCUIElementSnapshot, appFrame lastAppFrame: CGRect) -> (bytes: [UInt8], pid: Int32?)? {
         let service = "com.apple.SafariViewService"
         guard #available(iOS 26, *), bundle != service, bundle != Apps.springboard else { return nil }
         var pending = host.children
@@ -162,8 +165,9 @@ final class Tree {
         else { return nil }
         let nodes = JW(capacity: 8 * 1024).arr()
         _ = walk(snapshot, depth: 0, into: nodes, bounds: lastAppFrame, keyboard: nil)
-        return window(id: -1, type: 4, pkg: service, title: snapshot.label,
-                      frame: lastAppFrame, nodes: nodes.end().bytes, active: true)
+        let pid = Private.process(of: app).flatMap(Private.accessibilityElement(ofProcess:)).flatMap(Private.pid(of:))
+        return (window(id: -1, type: 4, pkg: service, title: snapshot.label,
+                       frame: lastAppFrame, nodes: nodes.end().bytes, active: true), pid)
     }
 
     private func appWindow(_ snap: XCUIElementSnapshot, bundle: String, pid: Int32, keyboard: inout Bool, active: Bool,

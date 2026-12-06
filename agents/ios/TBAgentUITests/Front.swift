@@ -9,6 +9,17 @@ enum Front {
         init(_ pid: Int32, _ bundle: String) { self.pid = pid; self.bundle = bundle }
     }
 
+    struct Shown: Equatable {
+        let pid: Int32
+        let over: Int32
+    }
+
+    static func onScreen(_ pid: Int32, foreground: Int32, springboard: Int32, browser: Shown?) -> Bool {
+        if foreground == 0 || pid == 0 || pid == foreground || pid == springboard { return true }
+        guard let browser else { return false }
+        return browser.pid == pid && browser.over == foreground
+    }
+
     static func pick(active: [App], background: Set<Int32>, springboardPid: Int32,
                      isForeground: ([App]) -> App?) -> App? {
         if active.isEmpty { return nil }
