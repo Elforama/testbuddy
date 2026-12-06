@@ -221,6 +221,7 @@ func checkRunFlags(a *args) error {
 }
 
 func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
+	started := time.Now()
 	if err := checkRunFlags(a); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -579,7 +580,7 @@ func runTest(argv []string, a *args, plan *workspace.Plan, replay bool) int {
 	for _, d := range devs {
 		names = append(names, d.Name)
 	}
-	reportErr := writeReport(a, report.Suite{Name: suiteNameOf(a), Device: strings.Join(names, ", "), Flows: flows, Start: time.Now()})
+	reportErr := writeReport(a, report.Suite{Name: suiteNameOf(a), Device: strings.Join(names, ", "), Flows: flows, Start: started})
 	if reportErr != nil {
 		fmt.Fprintln(os.Stderr, "report:", reportErr)
 	}
