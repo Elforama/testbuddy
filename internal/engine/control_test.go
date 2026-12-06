@@ -169,6 +169,21 @@ func TestIssue489SubflowFileUsesItsOwnAppID(t *testing.T) {
 	}
 }
 
+func TestIssue558RetryFileUsesItsOwnAppID(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "settings.yaml", "appId: com.android.settings\n---\n- launchApp\n- stopApp\n")
+	f := &fakeDriver{screen: static()}
+	res := runSrc(t, f, quick, dir, "appId: com.example.app\n---\n- retry:\n    maxRetries: 1\n    file: settings.yaml\n- stopApp\n- retry:\n    commands:\n      - clearState\n")
+	mustPass(t, res)
+	f.mu.Lock()
+	calls := append([]string(nil), f.calls...)
+	f.mu.Unlock()
+	want := []string{"LaunchApp com.android.settings", "StopApp com.android.settings", "StopApp com.example.app", "ClearState com.example.app", "SetPermissions com.example.app"}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("calls %q, want %q", calls, want)
+	}
+}
+
 func TestRunFlowFile(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "sub.yaml", `appId: app
