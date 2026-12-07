@@ -129,13 +129,24 @@ happens and what to do.
 
 ## Typing
 
-- `inputText` types into the **focused** field: tap the field (by `id`) first.
+- `inputText` types into the **focused** field: tap the field (by `id`) first. If the app
+  takes focus away before the text lands, tb taps that field once more and types again; no
+  extra tap is needed in the flow.
 - Tapping a placeholder text only works while the field is empty: select fields by `id`.
 - `eraseText: N` deletes N characters from the end of the focused field.
 - `pressKey: Enter` on a field whose action is Next moves focus to the next field.
 - The keyboard can cover the next button: a tap steers around it, and a tap whose target is
-  not found while the keyboard is up hides it and looks again. `hideKeyboard` is rarely
-  needed; after it, assert the element you act on next.
+  not found while the keyboard is up hides it and looks again. If it is still not there, tb
+  gives the field its focus and keyboard back, cursor at the end, so an optional tap that
+  misses does not break the typing after it. `hideKeyboard` is rarely needed; after it,
+  assert the element you act on next.
+
+## Location
+
+- `travel` waits as long as the route takes at `speed` over the real distance between the
+  points. Maestro covers the same route in a small fraction of that time, so a flow written
+  for Maestro with long legs or a low `speed` runs much longer in tb: raise `speed` or
+  shorten the route.
 
 ## Scrolling
 

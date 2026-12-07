@@ -40,7 +40,7 @@ Not with `--device`, shards, a multi-device flow, or on CI (`CI` / `TB_CI` set).
 | `--from N` | One flow, on a phone (not the web): start at its Nth step, on the screen the device is on now; `onFlowStart` and the steps before N do not run (the console and reports show them as skipped, so step numbers match the file). A failed run says the step to pass (`failed at step 12: to run this flow from there, pass --from 12`). |
 | `--wait-for-device TIME` | A device another tb holds (another run, an open session): wait up to TIME (`5m`, `90s`) for it instead of failing at once. |
 | `--keep-animations` | Do not turn Android animations off during the run. |
-| `--keep-agents` | Leave tb's agent running on each device after the run: the next run starts faster, but other test tools cannot use the device until `tb release`. |
+| `--keep-agents` | Leave tb's agent running on each device after the run: the next run's setup drops from about 0.8 s to 0.35 s on Android and from about 5.6 s to 0.2 s on iOS, but other test tools cannot use the device until `tb release`. |
 | `--headless` | Web: Chrome without a window. |
 | `--screen-size WxH` | Web: browser window size (default 1280x800), each side from 200 to 10000 pixels. Chrome on macOS makes a window at least 500 wide; the flow's `log.txt` says so when the page came out wider than asked. |
 | `--json` | Print a JSON summary: `passed`, `failed`, `skipped` and `flows`, each with `name`, `file`, `device`, `status` (`SUCCESS`, `ERROR`, `SKIPPED`), `seconds`, `error` (the message; for a skipped flow, why it did not run), `debugDir` (a failed flow's artifacts, `screen.txt` among them), `timeline` and `videos` (with `--timeline` / `--record`). The failure's screen listing goes to stderr and `screen.txt`, not the JSON. |
