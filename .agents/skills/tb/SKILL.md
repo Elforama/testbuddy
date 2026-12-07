@@ -54,7 +54,8 @@ physical iPhones are not supported.
   its own. An optional tap that is usually absent gets `timeout: 1000` (tb-only; omit it in
   flows Maestro must also run). No scrolling to what is already on screen; no `hideKeyboard`
   before a tap (a tap whose target is not found with the keyboard up hides it and looks
-  again). `pressKey: Enter` moves along a Next chain of fields.
+  again; if it is still absent, the field gets its focus and keyboard back, so typing can go
+  on). `pressKey: Enter` moves along a Next chain of fields.
 - **Platforms:** `appId: ${APP_ID || 'com.example.app'}`; platform-only steps go in
   `runFlow: {when: {platform: iOS}, commands: [...]}`. iOS has no back key: `tapOn: {id: BackButton}`.
 <!-- /shared -->

@@ -77,7 +77,8 @@ timeout, visibilityPercentage, centerElement}` (defaults: DOWN, 20000 ms, the wh
 a `visibilityPercentage` below 100 accepts any part), `swipe` (`direction`, or `start`/`end`
 points, or `from` a selector), `travel: {points: ["lat,lon", ...], speed}` (moves the mock
 location; `speed` is metres per second, a number above 0, default 4; a latitude is a number
-from -90 to 90 and a longitude from -180 to 180, here and in `setLocation`).
+from -90 to 90 and a longitude from -180 to 180, here and in `setLocation`; the step lasts
+the real route length divided by `speed`, see gotchas).
 
 **Drag and drop** (tb only; iOS and Android): `drag: {from: <element>, to: <element>}`
 presses `from`, holds still for `hold` ms (default 800: long enough to pick up a row for
