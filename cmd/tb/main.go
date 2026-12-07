@@ -23,7 +23,7 @@ import (
 	"github.com/elforama/testbuddy/internal/workspace"
 )
 
-const version = "0.8.4"
+const version = "0.8.5"
 
 const usage = `tb: fast UI tests for Android, iOS and the web (runs Maestro-compatible YAML flows)
 
