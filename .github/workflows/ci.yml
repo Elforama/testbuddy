@@ -9,10 +9,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Seven jobs, run side by side, each its own check, and the bench-log job after them: the runner (Go) and each platform's
-# on-device agent, which need no device, then one end-to-end job per platform: tb, built from
-# this commit, runs the whole Buddy Bench suite on a real emulator, simulator or browser: the
-# journey (bench/flows), then every scenario flow (bench/flows/scenarios, bench/SCENARIOS.md).
+# Eight jobs, run side by side, each its own check, and the bench-log job after them: the runner (Go), the
+# check that the committed iOS agent was built from agents/ios as it is, and each platform's on-device agent,
+# which need no device, then one end-to-end job per platform: tb, built from this commit, runs the
+# whole Buddy Bench suite on a real emulator, simulator or browser: the journey (bench/flows), then
+# every scenario flow (bench/flows/scenarios, bench/SCENARIOS.md).
 # A failed step in a flow (an assertVisible that does not hold, a tap that finds nothing)
 # makes tb exit non-zero and fails the job. Each e2e job also times every flow and the whole
 # suite, compares them with the average of the last 5 logged runs from main (a warning for
@@ -39,6 +40,16 @@ jobs:
       - name: go vet for macOS and Windows
         run: GOOS=darwin go vet ./... && GOOS=windows go vet ./...
       - run: go test -race ./...
+
+  # The iOS agent tb embeds is the bundle committed in internal/driver/ios/assets: it builds only on
+  # macOS, so nothing rebuilds it for a release. agents/ios/build.sh stamps it with a hash of the
+  # agent's source (tb-ios-agent.source); a change to agents/ios without a rebuilt bundle fails here.
+  ios-agent-asset:
+    name: iOS agent asset is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-ios-agent.sh
 
   android-agent:
     name: Android agent
@@ -290,14 +301,16 @@ jobs:
         run: |
           agents/ios/build.sh
           go build -o bin/tb ./cmd/tb
-      # The iOS agent bundle built from this commit, for a release to commit into
-      # internal/driver/ios/assets (it builds only on macOS).
+      # The iOS agent bundle built from this commit and its source stamp, to commit into
+      # internal/driver/ios/assets (it builds only on macOS; the ios-agent-asset job asks for it).
       - name: Keep the built iOS agent
         if: matrix.shard == 1
         uses: actions/upload-artifact@v4
         with:
           name: ios-agent
-          path: internal/driver/ios/assets/tb-ios-agent.tar.gz
+          path: |
+            internal/driver/ios/assets/tb-ios-agent.tar.gz
+            internal/driver/ios/assets/tb-ios-agent.source
       - name: Build Buddy Bench (iOS)
         run: echo "BENCH_APP=$(bench/ios/build.sh | tail -n 1)" >> "$GITHUB_ENV"
       - name: Install Buddy Bench on the simulator

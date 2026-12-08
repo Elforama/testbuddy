@@ -1374,7 +1374,11 @@ carousel above the middle of the screen). iOS drags are built
 
 `scripts/build.sh` builds the Android APK and, on macOS with Xcode, the iOS simulator
 runner bundle. The Go binary embeds those artifacts. Use `--skip-agents` for host-only
-changes when the embedded assets already match the intended device code. Chrome and
+changes when the embedded assets already match the intended device code. `agents/ios/build.sh`
+also writes `tb-ios-agent.source` beside the bundle: a hash of the agent's source and of the
+bundle. CI (`scripts/check-ios-agent.sh`) fails a change to `agents/ios` that does not commit a
+rebuilt bundle with it, and a release will not build from a stale one. Without a Mac, take the
+`ios-agent` artifact of the change's CI run: it holds both files. Chrome and
 the platform SDK tools are host dependencies. The web helper is embedded with the Go
 driver source.
 

@@ -4,6 +4,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 build="$here/build"
 out="$root/internal/driver/ios/assets/tb-ios-agent.tar.gz"
+stamp="$root/internal/driver/ios/assets/tb-ios-agent.source"
+source=$("$here/source-hash.sh")
 
 mkdir -p "$build"
 log="$build/xcodebuild.log"
@@ -40,4 +42,5 @@ mkdir -p "$(dirname "$out")"
 find "$stage" -exec touch -h -t 202601010000 {} +
 (cd "$stage" && find . -type f -o -type l | LC_ALL=C sort | \
   tar --uid 0 --gid 0 --uname '' --gname '' --no-mac-metadata -cf - -T - | gzip -n -9 > "$out")
+printf 'source %s\nagent %s\n' "$source" "$(shasum -a 256 "$out" | cut -d ' ' -f 1)" > "$stamp"
 echo "packed $(du -h "$out" | cut -f1) into $out"
