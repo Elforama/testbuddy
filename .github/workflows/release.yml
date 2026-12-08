@@ -64,6 +64,9 @@ jobs:
             echo "v$code is already tagged: bump the version in cmd/tb/main.go (and plugin.json) first"; exit 1
           fi
           echo "version=$code" >> "$GITHUB_OUTPUT"
+      # The embedded iOS agent must be built from agents/ios as it is (a release once shipped a stale one).
+      - name: The iOS agent is current
+        run: scripts/check-ios-agent.sh
       # Pure Go (no cgo), so every target cross-compiles here. The device agents are the
       # ones committed under internal/driver/*/assets, as with `go install`.
       # Archive names carry no version, so .../releases/latest/download/tb_<os>_<arch>.<ext>
