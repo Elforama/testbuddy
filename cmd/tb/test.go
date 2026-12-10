@@ -62,7 +62,7 @@ Runs flows (Maestro-compatible YAML; existing Maestro flows run unchanged). Opti
                              (web needs ffmpeg)
   --annotate[=TIME]          with --record: a video a person can follow (one for a PR): each
                              tap or swipe's result stays up TIME after it, and other steps
-                             that act last at least TIME (default 1s; e.g. 0.5s, 500ms, 3s,
+                             that act last at least TIME (default 2s; e.g. 0.5s, 500ms, 3s,
                              or seconds: 2; 0 for no holds), and the video shows a ring
                              where each touch went and, in a band added below the recording,
                              each step's text (placed with ffmpeg); not for ordinary runs

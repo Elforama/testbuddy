@@ -58,7 +58,7 @@ func TestAnnotateHoldLength(t *testing.T) {
 		{time.Second, 0, false, 0},
 		{3 * time.Second, 0, false, 0},
 	} {
-		if got := annotateHold(defaultAnnotateStep, c.took, c.sinceTouch, c.touched); got != c.want {
+		if got := annotateHold(time.Second, c.took, c.sinceTouch, c.touched); got != c.want {
 			t.Errorf("annotateHold(took %s, since touch %s, touched %v) = %s, want %s", c.took, c.sinceTouch, c.touched, got, c.want)
 		}
 	}
@@ -87,8 +87,8 @@ func TestAnnotateHoldsAfterALateTap(t *testing.T) {
 	if res.Steps[0].Duration < 1200*time.Millisecond {
 		t.Fatalf("the step took %s: the target did not show late", res.Steps[0].Duration)
 	}
-	if len(holds) != 1 || holds[0] < 700*time.Millisecond || holds[0] > time.Second {
-		t.Errorf("holds %v, want one of about a second after the tap", holds)
+	if len(holds) != 1 || holds[0] < 1700*time.Millisecond || holds[0] > 2*time.Second {
+		t.Errorf("holds %v, want one of about two seconds after the tap", holds)
 	}
 }
 
@@ -353,7 +353,7 @@ func TestAnnotateStepIsSettable(t *testing.T) {
 	for _, c := range []struct {
 		set, want time.Duration
 	}{
-		{0, time.Second},
+		{0, 2 * time.Second},
 		{500 * time.Millisecond, 500 * time.Millisecond},
 		{3 * time.Second, 3 * time.Second},
 		{-1, 0},
@@ -482,5 +482,11 @@ func TestIssue413MultiDeviceFlowHasItsStart(t *testing.T) {
 	}
 	if r.flowBegan.Before(before) {
 		t.Errorf("issue #413 review: a multi-device flow's start is %v, so its videos take every event since the run began", r.flowBegan)
+	}
+}
+
+func TestAnnotateDefaultStepIsTwoSeconds(t *testing.T) {
+	if got := (&Runner{opts: Options{Annotate: true}}).annotateStep(); got != 2*time.Second {
+		t.Errorf("default step %s, want 2s", got)
 	}
 }

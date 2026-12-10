@@ -12,7 +12,7 @@ import (
 	"github.com/elforama/testbuddy/internal/timeline"
 )
 
-const defaultAnnotateStep = time.Second
+const defaultAnnotateStep = 2 * time.Second
 
 func (r *Runner) annotateStep() time.Duration {
 	switch d := r.opts.AnnotateStep; {
