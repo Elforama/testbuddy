@@ -369,32 +369,41 @@ func (a keyboardArea) holds(b ui.Rect) bool {
 	return b.Overlaps(a.window) && b.T >= a.floor
 }
 
-func keyboardWindowArea(w *ui.Window) keyboardArea {
+func keyboardWindowArea(w *ui.Window) (keyboardArea, bool) {
 	a := keyboardArea{window: w.Bounds}
 	for _, n := range w.Nodes {
-		if len(n.Children) > 0 && n.ShortClass() != "Keyboard" {
+		if n.ShortClass() == "Keyboard" {
+			return a, false
+		}
+		if len(n.Children) > 0 {
 			continue
 		}
-		if p := n.Bounds.Intersect(w.Bounds); !p.Empty() {
+		if p := n.Bounds.Intersect(w.Bounds); !p.Empty() && 10*p.Area() < 9*w.Bounds.Area() {
 			a.parts = append(a.parts, p)
 			a.floor = max(a.floor, p.B)
 		}
 	}
-	if len(a.parts) == 0 {
-		a.parts, a.floor = []ui.Rect{w.Bounds}, w.Bounds.B
-	}
-	return a
+	return a, len(a.parts) > 0
 }
 
 func keyboardAreas(s *ui.Screen) (areas []keyboardArea, top int) {
+	lower := func(t int) {
+		if top == 0 || t < top {
+			top = t
+		}
+	}
 	for _, w := range s.Windows {
 		if w.Type == "keyboard" && !w.Bounds.Empty() {
-			areas = append(areas, keyboardWindowArea(w))
+			if a, ok := keyboardWindowArea(w); ok {
+				areas = append(areas, a)
+			} else {
+				lower(w.Bounds.T)
+			}
 			continue
 		}
 		for _, n := range w.Nodes {
-			if (w.Type == "keyboard" || n.ShortClass() == "Keyboard") && n.Bounds.B > n.Bounds.T && (top == 0 || n.Bounds.T < top) {
-				top = n.Bounds.T
+			if (w.Type == "keyboard" || n.ShortClass() == "Keyboard") && n.Bounds.B > n.Bounds.T {
+				lower(n.Bounds.T)
 			}
 		}
 	}

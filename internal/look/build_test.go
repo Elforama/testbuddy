@@ -424,10 +424,10 @@ func TestIssue581KeyboardWindowFrameAboveTheKeysKeepsAppElements(t *testing.T) {
 	}
 }
 
-func TestIssue581FloatingKeyboardHidesOnlyWhatItsKeysCover(t *testing.T) {
+func floatingGboard(extra ...*ui.Node) *ui.Window {
 	gboard := "com.google.android.inputmethod.latin:id/"
-	kbWin := &ui.Window{Type: "keyboard", Package: "com.google.android.inputmethod.latin", Bounds: rect(0, 1297, 1080, 2400),
-		Nodes: []*ui.Node{
+	return &ui.Window{Type: "keyboard", Package: "com.google.android.inputmethod.latin", Bounds: rect(0, 1297, 1080, 2400),
+		Nodes: append([]*ui.Node{
 			nd(0, "android.widget.FrameLayout", rect(0, 128, 1080, 2400)),
 			nd(1, "android.widget.LinearLayout", rect(0, 128, 1080, 2274)),
 			nd(2, "android.widget.FrameLayout", rect(0, 1276, 1080, 2090)),
@@ -439,7 +439,19 @@ func TestIssue581FloatingKeyboardHidesOnlyWhatItsKeysCover(t *testing.T) {
 			nd(1, "android.view.View", rect(0, 2274, 1080, 2400), id("android:id/navigationBarBackground")),
 			nd(1, "android.widget.FrameLayout", rect(0, 2274, 1080, 2400), id(gboard+"input_method_navigation_bar_view")),
 			nd(2, "android.widget.ImageView", rect(60, 2290, 170, 2390), desc("Back"), click),
-		}}
+		}, extra...)}
+}
+
+func TestIssue581FloatingKeyboardHidesOnlyWhatItsKeysCover(t *testing.T) {
+	checkFloatingGboardListing(t, floatingGboard())
+}
+
+func TestIssue581FloatingKeyboardTouchLayerDoesNotHideTheAppBelowTheKeys(t *testing.T) {
+	checkFloatingGboardListing(t, floatingGboard(nd(1, "android.view.View", rect(0, 1297, 1080, 2400))))
+}
+
+func checkFloatingGboardListing(t *testing.T, kbWin *ui.Window) {
+	t.Helper()
 	app := appWin(
 		nd(0, "android.widget.FrameLayout", rect(0, 0, phoneW, phoneH)),
 		nd(1, "android.widget.Button", rect(11, 139, 242, 265), text("Back"), click, id("com.example.app:id/back")),
@@ -589,7 +601,7 @@ func TestTheKeyboardsSuggestionsAndKeysAreNotListed(t *testing.T) {
 		nd(2, "Button", rect(20, 790, 60, 830), desc("Emoji")),
 		nd(2, "Button", rect(330, 790, 370, 830), desc("Dictate")),
 	).Windows[0]
-	kb := &ui.Window{ID: 2, Type: "keyboard", Package: pkg, Bounds: rect(0, 495, 390, 844),
+	kb := &ui.Window{ID: 2, Type: "keyboard", Package: pkg, Bounds: rect(0, 495, 390, 780),
 		Nodes: []*ui.Node{nd(0, "Keyboard", rect(0, 495, 390, 780)), nd(1, "Key", rect(0, 500, 39, 550), desc("q"))}}
 	l := Build(screenOf("ios", 390, 844, app, kb), NewRefs())
 	if !l.Keyboard {
