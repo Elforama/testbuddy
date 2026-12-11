@@ -247,6 +247,7 @@ func (d *Driver) spliceFrames(ctx context.Context, nodes []rawNode) []rawNode {
 }
 
 func (d *Driver) Screen(ctx context.Context) (*ui.Screen, error) {
+	ctx = reading(ctx)
 	s, err := d.screen(ctx)
 	if errors.Is(err, errSessionGone) {
 		return d.screen(ctx)

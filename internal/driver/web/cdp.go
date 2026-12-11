@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/elforama/testbuddy/internal/ci"
 )
 
 type cdp struct {
@@ -24,6 +25,7 @@ type cdp struct {
 
 	tab      string
 	gone     map[string]bool
+	goneList []string
 	awaiting bool
 	tabMoved chan struct{}
 }
@@ -56,7 +58,21 @@ func (c *cdp) tabSession() string {
 	return c.tab
 }
 
-func (c *cdp) detached(session string, nextTab bool) {
+func (c *cdp) setAwaiting(on bool) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.awaiting != on {
+		c.awaiting = on
+		c.wakeLocked()
+	}
+}
+
+const goneMax = 256
+
+func (c *cdp) detached(session string) {
 	if c == nil || session == "" {
 		return
 	}
@@ -65,7 +81,17 @@ func (c *cdp) detached(session string, nextTab bool) {
 	if c.gone == nil {
 		c.gone = map[string]bool{}
 	}
-	c.gone[session] = true
+	if !c.gone[session] {
+		c.gone[session] = true
+		c.goneList = append(c.goneList, session)
+	}
+	for len(c.goneList) > goneMax {
+		old := c.goneList[0]
+		c.goneList = c.goneList[1:]
+		if old != c.tab {
+			delete(c.gone, old)
+		}
+	}
 	for id, p := range c.pending {
 		if p.session == session {
 			p.ch <- cdpReply{Err: fmt.Errorf("%w (target detached)", errSessionGone)}
@@ -73,7 +99,6 @@ func (c *cdp) detached(session string, nextTab bool) {
 		}
 	}
 	if session == c.tab {
-		c.awaiting = nextTab
 		c.wakeLocked()
 	}
 }
@@ -81,6 +106,19 @@ func (c *cdp) detached(session string, nextTab bool) {
 const writeTimeout = 10 * time.Second
 
 var callTimeout = 30 * time.Second
+
+var waitsOnNetwork = map[string]bool{"Page.navigate": true, "Page.reload": true, "Page.navigateToHistoryEntry": true}
+
+var resendable = map[string]bool{"Page.getFrameTree": true, "Page.getLayoutMetrics": true, "Page.getNavigationHistory": true,
+	"Page.captureScreenshot": true, "DOM.getDocument": true, "DOM.describeNode": true, "DOM.getBoxModel": true,
+	"Accessibility.getFullAXTree": true}
+
+func callLimit() time.Duration {
+	if ci.On() {
+		return 3 * callTimeout
+	}
+	return callTimeout
+}
 
 var errSessionGone = errors.New("the tab or frame closed")
 
@@ -189,18 +227,23 @@ func (c *cdp) callIn(ctx context.Context, session, method string, params any, ou
 	if session != "" {
 		return c.send(ctx, session, method, params)(out)
 	}
-	ctx, cancel := withCallDeadline(ctx)
-	defer cancel()
+	read := resendable[method] || ctx.Value(readCall{}) != nil
 	for {
-		tab, err := c.driven(ctx, method)
+		tab, err := c.driven(ctx, method, read)
 		if err != nil {
 			return err
 		}
 		err = c.send(ctx, tab, method, params)(out)
-		if !errors.Is(err, errNotDelivered) || !c.leftTab(tab) {
+		if !read || !errors.Is(err, errNotDelivered) || !c.leftTab(tab) {
 			return err
 		}
 	}
+}
+
+type readCall struct{}
+
+func reading(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readCall{}, true)
 }
 
 func (c *cdp) leftTab(tab string) bool {
@@ -209,12 +252,15 @@ func (c *cdp) leftTab(tab string) bool {
 	return c.err == nil && (c.tab != tab || c.gone[tab])
 }
 
-func (c *cdp) driven(ctx context.Context, method string) (string, error) {
+func (c *cdp) driven(ctx context.Context, method string, read bool) (string, error) {
 	for {
 		c.mu.Lock()
 		tab, gone, awaiting, err := c.tab, c.gone[c.tab], c.awaiting, c.err
-		if !gone || !awaiting || err != nil {
+		if !gone || !awaiting || !read || err != nil {
 			c.mu.Unlock()
+			if gone && err == nil && awaiting {
+				return "", fmt.Errorf("%s: %w: tb is going back to another tab", method, errSessionGone)
+			}
 			if gone && err == nil {
 				return "", fmt.Errorf("%s: %w: no tab left to drive", method, errSessionGone)
 			}
@@ -232,15 +278,10 @@ func (c *cdp) driven(ctx context.Context, method string) (string, error) {
 		case <-moved:
 		case <-ctx.Done():
 			return "", fmt.Errorf("%s: the tab tb drove closed and tb was not back on another tab: %w", method, ctx.Err())
+		case <-time.After(callLimit()):
+			return "", fmt.Errorf("%s: the tab tb drove closed and tb was not back on another tab in %v: %w", method, callLimit(), errSessionGone)
 		}
 	}
-}
-
-func withCallDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
-	if _, ok := ctx.Deadline(); ok {
-		return ctx, func() {}
-	}
-	return context.WithTimeout(ctx, callTimeout)
 }
 
 func (c *cdp) send(ctx context.Context, session, method string, params any) func(out any) error {
@@ -289,8 +330,8 @@ func (c *cdp) send(ctx context.Context, session, method string, params any) func
 	}
 	return func(out any) error {
 		var limit <-chan time.Time
-		if _, ok := ctx.Deadline(); !ok {
-			t := time.NewTimer(callTimeout)
+		if _, ok := ctx.Deadline(); !ok && !waitsOnNetwork[method] {
+			t := time.NewTimer(callLimit())
 			defer t.Stop()
 			limit = t.C
 		}
@@ -308,7 +349,7 @@ func (c *cdp) send(ctx context.Context, session, method string, params any) func
 			return fmt.Errorf("%s: %w", method, ctx.Err())
 		case <-limit:
 			c.forget(id)
-			return fmt.Errorf("%s: no answer from Chrome in %v: %w", method, callTimeout, context.DeadlineExceeded)
+			return fmt.Errorf("%s: no answer from Chrome in %v: %w", method, callLimit(), context.DeadlineExceeded)
 		}
 	}
 }

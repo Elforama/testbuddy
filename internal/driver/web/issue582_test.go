@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -149,12 +150,12 @@ func TestIssue582LastTabClosedFailsFast(t *testing.T) {
 
 func TestIssue582CallsHaveADeadline(t *testing.T) {
 	f := newFakeCDP(t)
-	f.on("Page.navigate", func(m cdpMsg) any { return noAnswer })
+	f.on("Runtime.evaluate", func(m cdpMsg) any { return noAnswer })
 	c := dialFake(t, f, nil)
 	defer func(old time.Duration) { callTimeout = old }(callTimeout)
 	callTimeout = 200 * time.Millisecond
 	done := make(chan error, 1)
-	go func() { done <- c.call(context.Background(), "Page.navigate", nil, nil) }()
+	go func() { done <- c.call(context.Background(), "Runtime.evaluate", nil, nil) }()
 	select {
 	case err := <-done:
 		if err == nil {
@@ -162,6 +163,112 @@ func TestIssue582CallsHaveADeadline(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("a call Chrome never answers waits with no deadline")
+	}
+}
+
+func TestIssue582NavigationWaitsPastTheCallDeadline(t *testing.T) {
+	f := newFakeCDP(t)
+	f.on("Page.navigate", func(m cdpMsg) any {
+		time.Sleep(600 * time.Millisecond)
+		return map[string]any{"frameId": "F1"}
+	})
+	c := dialFake(t, f, nil)
+	defer func(old time.Duration) { callTimeout = old }(callTimeout)
+	callTimeout = 100 * time.Millisecond
+	if err := c.call(context.Background(), "Page.navigate", map[string]any{"url": "http://slow.example.com/"}, nil); err != nil {
+		t.Errorf("a navigation the server answers late: %v", err)
+	}
+}
+
+func TestIssue582InputToTheClosedTabIsNotReplayedOnTheOpener(t *testing.T) {
+	d, page := tabsDriver(t)
+	attachTab(d, "S1", "T1", "T0")
+	driving(t, d, "S1")
+	page.on("Page.getFrameTree", func(m cdpMsg) any {
+		time.Sleep(300 * time.Millisecond)
+		return map[string]any{"frameTree": map[string]any{"frame": map[string]any{"id": "F", "url": "https://shop.example.com/"}}}
+	})
+	page.on("Input.dispatchMouseEvent", func(m cdpMsg) any {
+		if m.SessionID == "S1" {
+			return errReply{cdpError{Code: -32001, Message: "Session with given id not found."}}
+		}
+		return map[string]any{}
+	})
+	detachTab(d, "S1", "T1")
+	press := map[string]any{"type": "mousePressed", "x": 10, "y": 10}
+	if err := d.page.call(ctxT(t), "Input.dispatchMouseEvent", press, nil); !errors.Is(err, errSessionGone) {
+		t.Errorf("a press while tb goes back to the opener: %v, want errSessionGone", err)
+	}
+	driving(t, d, "S0")
+	for _, m := range page.calls("Input.dispatchMouseEvent") {
+		if m.SessionID == "S0" {
+			t.Errorf("the press meant for the closed popup went to the opener")
+		}
+	}
+	if err := d.page.call(ctxT(t), "Input.dispatchMouseEvent", press, nil); err != nil {
+		t.Errorf("a press once back on the opener: %v", err)
+	}
+}
+
+func TestIssue582DrivenTabClosesWhileAnotherIsSetUp(t *testing.T) {
+	d, page := tabsDriver(t)
+	page.evaluator(func(expr, session string) any { return value("x") })
+	opening := newTab("T2", "S2", "T0", 1)
+	d.mu.Lock()
+	d.tabs = append(d.tabs, opening)
+	d.mu.Unlock()
+	detachTab(d, "S0", "T0")
+	done := make(chan error, 1)
+	go func() {
+		done <- d.page.call(reading(context.Background()), "Runtime.evaluate", map[string]any{"expression": "1"}, nil)
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("a call while a new tab is set up returned at once: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	detachTab(d, "S2", "T2")
+	select {
+	case err := <-done:
+		if !errors.Is(err, errSessionGone) {
+			t.Errorf("a call once no tab is left: %v, want errSessionGone", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a call still waits after the tab being set up closed too")
+	}
+}
+
+func TestIssue582TabSwitchedBackToClosesToo(t *testing.T) {
+	d, page := tabsDriver(t)
+	attachTab(d, "S1", "T1", "T0")
+	driving(t, d, "S1")
+	page.on("Page.getFrameTree", func(m cdpMsg) any {
+		time.Sleep(300 * time.Millisecond)
+		return map[string]any{"frameTree": map[string]any{"frame": map[string]any{"id": "F", "url": "https://shop.example.com/"}}}
+	})
+	detachTab(d, "S1", "T1")
+	detachTab(d, "S0", "T0")
+	done := make(chan error, 1)
+	go func() {
+		done <- d.page.call(reading(context.Background()), "Runtime.evaluate", map[string]any{"expression": "1"}, nil)
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errSessionGone) {
+			t.Errorf("a call once no tab is left: %v, want errSessionGone", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a call waits after the tab tb was going back to closed too")
+	}
+}
+
+func TestIssue582ClosedSessionsAreCapped(t *testing.T) {
+	c := &cdp{pending: map[int64]*pendingCall{}, tab: "current"}
+	for i := 0; i < 3*goneMax; i++ {
+		c.detached("S" + strconv.Itoa(i))
+	}
+	if len(c.gone) > goneMax || len(c.goneList) > goneMax {
+		t.Errorf("%d closed sessions kept, want at most %d", len(c.gone), goneMax)
 	}
 }
 

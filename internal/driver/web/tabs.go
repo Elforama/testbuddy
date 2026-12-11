@@ -275,14 +275,30 @@ func (d *Driver) onTabDetached(session string) bool {
 			d.notes = append(d.notes, "web: the last tab closed")
 		}
 	}
-	more := len(d.tabs) > 0
+	await := d.awaitingTabLocked()
 	d.mu.Unlock()
-	d.page.detached(session, more)
+	d.page.setAwaiting(await)
+	d.page.detached(session)
 	if next != nil {
 		go d.switchBack(next)
 	}
 	d.changed("")
 	return true
+}
+
+func (d *Driver) awaitingTabLocked() bool {
+	if d.cur == nil || !d.cur.closed {
+		return false
+	}
+	if d.switchTo != nil {
+		return true
+	}
+	for _, x := range d.tabs {
+		if !x.ready {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Driver) nextTabLocked(t *tab) *tab {
