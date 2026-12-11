@@ -1,0 +1,2 @@
+recording.mp4: could not check the video's sync (1 of 24 touches line up with a change on screen); drawn by tb's clock
+drew 37 captions, 24 touches and 0 events on recording.mp4 in 45618 ms
