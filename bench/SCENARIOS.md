@@ -510,6 +510,22 @@ debounced and late ones, after `eraseText` too (coverage from issue #310). It ru
 web scenario set (CI, `scenarios.py`) as a standalone flow until the Android and iOS apps have
 the same screen.
 
+**Popups that close themselves (web only, issue #582).** `popups.html`, a page of its own next to
+the app (not a scenario screen), ends the way an OAuth "Sign in with ..." or payment popup does:
+
+| Element | Id | Behaviour |
+|---|---|---|
+| Open sign-in popup | `popup_open` | `window.open('popup-finish.html', '_blank', 'width=400,height=400')`: a popup with "Finish sign-in" (`popup_finish`), which sets the opener's `popup_status` to "Sign-in: done" and calls `window.close()`. |
+| Open help tab | `popup_help` | a `target=_blank` link to `popup-help.html`: a tab with "Close help" (`popup_help_close`), which calls `window.close()`. |
+| Status | `popup_status` | "Sign-in: not done", then "Sign-in: done". |
+
+[`flows/device/web/popup-close.yaml`](flows/device/web/popup-close.yaml) finishes the popup and
+checks the status on the opener in the very next step, closes the help tab and checks it again,
+then finishes a second popup: each time the tab tb drives closes, tb is back on the opener
+without an error, and the step right after reads the opener. Before the fix the read right after
+the close went to the closed tab and failed ("Session with given id not found") or waited with no
+deadline. It runs in the web scenario set (CI, `scenarios.py`) as a standalone flow.
+
 ## 15. Screen transitions
 
 A screen that closes over the next one while the app is busy: it is already gone for

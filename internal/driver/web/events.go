@@ -112,6 +112,7 @@ func (d *Driver) onTabEvent(method string, params json.RawMessage, session, raw 
 		delete(d.frames, e.SessionID)
 		delete(d.workers, e.SessionID)
 		d.mu.Unlock()
+		d.page.detached(e.SessionID)
 		d.setTimers(e.SessionID+"/", 0, true)
 		d.changed("")
 		return

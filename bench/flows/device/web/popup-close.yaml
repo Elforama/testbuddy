@@ -1,0 +1,15 @@
+appId: ${(BENCH || 'http://127.0.0.1:7360/') + 'popups.html'}
+name: A popup and a tab that close themselves
+tags: [scenarios]
+---
+- launchApp: {clearState: true}
+- assertVisible: "Sign-in: not done"
+- tapOn: {id: popup_open}
+- tapOn: {id: popup_finish}
+- assertVisible: "Sign-in: done"
+- tapOn: {id: popup_help}
+- tapOn: {id: popup_help_close}
+- assertVisible: {id: popup_status, text: "Sign-in: done"}
+- tapOn: {id: popup_open}
+- tapOn: {id: popup_finish}
+- assertVisible: {id: popups_title}

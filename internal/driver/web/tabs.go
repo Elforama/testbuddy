@@ -266,20 +266,39 @@ func (d *Driver) onTabDetached(session string) bool {
 		}
 	}
 	var next *tab
-	if d.cur == t {
+	if d.cur == t || d.switchTo == t {
 		next = d.nextTabLocked(t)
+		d.switchTo = next
 		if next != nil {
 			d.opening++
-		} else {
+		} else if len(d.tabs) == 0 {
 			d.notes = append(d.notes, "web: the last tab closed")
 		}
 	}
+	await := d.awaitingTabLocked()
 	d.mu.Unlock()
+	d.page.setAwaiting(await)
+	d.page.detached(session)
 	if next != nil {
 		go d.switchBack(next)
 	}
 	d.changed("")
 	return true
+}
+
+func (d *Driver) awaitingTabLocked() bool {
+	if d.cur == nil || !d.cur.closed {
+		return false
+	}
+	if d.switchTo != nil {
+		return true
+	}
+	for _, x := range d.tabs {
+		if !x.ready {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Driver) nextTabLocked(t *tab) *tab {
@@ -340,6 +359,9 @@ func (d *Driver) switchBack(t *tab) {
 	}
 	prev := d.cur
 	d.driveLocked(t)
+	if d.switchTo == t {
+		d.switchTo = nil
+	}
 	url := tree.FrameTree.Frame.URL
 	d.mainFrame, d.pageURL = tree.FrameTree.Frame.ID, url
 	d.loading = rs.Result.Value != "complete"

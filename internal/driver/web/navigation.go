@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -233,7 +234,11 @@ func (d *Driver) SetPermissions(ctx context.Context, appID string, perms map[str
 
 func (d *Driver) Foreground(ctx context.Context) (string, error) {
 	var href string
+	ctx = reading(ctx)
 	err := d.eval(ctx, "location.href", &href)
+	if errors.Is(err, errSessionGone) {
+		err = d.eval(ctx, "location.href", &href)
+	}
 	return href, err
 }
 
