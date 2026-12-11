@@ -358,8 +358,12 @@ func keyboardTop(s *ui.Screen) int {
 	top := 0
 	for _, w := range s.Windows {
 		for _, n := range w.Nodes {
-			if (w.Type == "keyboard" || n.ShortClass() == "Keyboard") && n.Bounds.B > n.Bounds.T && (top == 0 || n.Bounds.T < top) {
-				top = n.Bounds.T
+			b := n.Bounds
+			if w.Type == "keyboard" && !w.Bounds.Empty() {
+				b = b.Intersect(w.Bounds)
+			}
+			if (w.Type == "keyboard" || n.ShortClass() == "Keyboard") && b.B > b.T && (top == 0 || b.T < top) {
+				top = b.T
 			}
 		}
 	}

@@ -398,6 +398,51 @@ func TestBuildKeyboard(t *testing.T) {
 	}
 }
 
+func TestIssue581KeyboardWindowFrameAboveTheKeysKeepsAppElements(t *testing.T) {
+	kbWin := &ui.Window{Type: "keyboard", Package: "com.google.android.inputmethod.latin", Bounds: rect(0, 1517, 1080, 2400),
+		Nodes: []*ui.Node{
+			nd(0, "android.widget.FrameLayout", rect(0, 136, 1080, 2400)),
+			nd(1, "android.widget.LinearLayout", rect(0, 1517, 1080, 2274), id("com.google.android.inputmethod.latin:id/keyboard_holder")),
+			nd(2, "android.widget.Button", rect(0, 1650, 100, 1770), text("q"), click),
+		}}
+	app := appWin(
+		nd(0, "android.widget.FrameLayout", rect(0, 0, phoneW, phoneH)),
+		nd(1, "android.widget.Button", rect(11, 139, 242, 265), text("Back"), click, id("com.example.app:id/back")),
+		nd(1, "android.widget.TextView", rect(253, 166, 1038, 237), text("Controls")),
+		nd(1, "android.widget.EditText", rect(52, 1300, 1028, 1400), text("Grace Hopper"), editable, focused, id("com.example.app:id/field_name")),
+		nd(1, "android.widget.Button", rect(52, 1700, 1028, 1800), text("Save"), click, id("com.example.app:id/save")),
+	)
+	l := Build(screenOf("android", phoneW, phoneH, kbWin, app), NewRefs())
+	out := l.Text()
+	for _, want := range []string{`Button "Back"`, `Text "Controls"`, `#field_name`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s above the keys:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(out, `Button "Save" #save covered by keyboard`) || !l.Keyboard {
+		t.Errorf("the keys still cover the app below them:\n%s", out)
+	}
+}
+
+func TestIssue581FloatingKeyboardCoversOnlyItsWindow(t *testing.T) {
+	kbWin := &ui.Window{Type: "keyboard", Package: "com.google.android.inputmethod.latin", Bounds: rect(100, 1200, 980, 1900),
+		Nodes: []*ui.Node{
+			nd(0, "android.widget.FrameLayout", rect(0, 136, 1080, 2400)),
+			nd(1, "android.widget.Button", rect(120, 1300, 200, 1400), text("q"), click),
+		}}
+	app := appWin(
+		nd(0, "android.widget.FrameLayout", rect(0, 0, phoneW, phoneH)),
+		nd(1, "android.widget.Button", rect(11, 139, 242, 265), text("Back"), click),
+		nd(1, "android.widget.EditText", rect(52, 900, 1028, 1000), text("Grace"), editable, focused, id("com.example.app:id/field_name")),
+	)
+	out := Build(screenOf("android", phoneW, phoneH, kbWin, app), NewRefs()).Text()
+	for _, want := range []string{`Button "Back"`, `#field_name`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s above a floating keyboard:\n%s", want, out)
+		}
+	}
+}
+
 func TestBuildDropsBars(t *testing.T) {
 	status := &ui.Window{Type: "system", Package: "com.android.systemui", Bounds: rect(0, 0, 1080, 63),
 		Nodes: []*ui.Node{nd(0, "android.widget.FrameLayout", rect(0, 0, 1080, 63)), nd(1, "android.widget.TextView", rect(0, 0, 200, 63), text("12:30"))}}
