@@ -354,16 +354,72 @@ func Build(s *ui.Screen, refs *Refs) *Listing {
 	return l
 }
 
-func keyboardTop(s *ui.Screen) int {
-	top := 0
+type keyboardArea struct {
+	window ui.Rect
+	parts  []ui.Rect
+	floor  int
+}
+
+func (a keyboardArea) holds(b ui.Rect) bool {
+	for _, p := range a.parts {
+		if b.T >= p.T && b.T < p.B && b.L < p.R && b.R > p.L {
+			return true
+		}
+	}
+	return b.Overlaps(a.window) && b.T >= a.floor
+}
+
+func keyboardWindowArea(w *ui.Window) (keyboardArea, bool) {
+	a := keyboardArea{window: w.Bounds}
+	for _, n := range w.Nodes {
+		if n.ShortClass() == "Keyboard" {
+			return a, false
+		}
+		if len(n.Children) > 0 {
+			continue
+		}
+		if p := n.Bounds.Intersect(w.Bounds); !p.Empty() && 10*p.Area() < 9*w.Bounds.Area() {
+			a.parts = append(a.parts, p)
+			a.floor = max(a.floor, p.B)
+		}
+	}
+	return a, len(a.parts) > 0
+}
+
+func keyboardAreas(s *ui.Screen) (areas []keyboardArea, top int) {
+	lower := func(t int) {
+		if top == 0 || t < top {
+			top = t
+		}
+	}
 	for _, w := range s.Windows {
+		if w.Type == "keyboard" && !w.Bounds.Empty() {
+			if a, ok := keyboardWindowArea(w); ok {
+				areas = append(areas, a)
+			} else {
+				lower(w.Bounds.T)
+			}
+			continue
+		}
 		for _, n := range w.Nodes {
-			if (w.Type == "keyboard" || n.ShortClass() == "Keyboard") && n.Bounds.B > n.Bounds.T && (top == 0 || n.Bounds.T < top) {
-				top = n.Bounds.T
+			if (w.Type == "keyboard" || n.ShortClass() == "Keyboard") && n.Bounds.B > n.Bounds.T {
+				lower(n.Bounds.T)
 			}
 		}
 	}
-	return top
+	return areas, top
+}
+
+func underKeyboard(b ui.Rect, areas []keyboardArea, top int) bool {
+	if top > 0 && b.T >= top {
+		return true
+	}
+	for _, a := range areas {
+		if a.holds(b) {
+			return true
+		}
+	}
+	return false
 }
 
 func inAssistantBar(n *ui.Node) bool {
@@ -376,13 +432,13 @@ func inAssistantBar(n *ui.Node) bool {
 }
 
 func keyboardChromeless(s *ui.Screen, els []*Element) []*Element {
-	top := keyboardTop(s)
-	if top == 0 {
+	areas, top := keyboardAreas(s)
+	if top == 0 && len(areas) == 0 {
 		return els
 	}
 	kept := els[:0]
 	for _, e := range els {
-		if inAssistantBar(e.Node) || (e.Covered == "" && e.Node.Bounds.T >= top) {
+		if inAssistantBar(e.Node) || (e.Covered == "" && underKeyboard(e.Node.Bounds, areas, top)) {
 			continue
 		}
 		kept = append(kept, e)
