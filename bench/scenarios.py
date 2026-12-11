@@ -41,7 +41,7 @@ def command(plat):
     if plat == "android":
         flows.append("bench/flows/device/android/webview-dom.yaml")
     if plat == "web":
-        flows.append("bench/flows/device/web/typing-formats.yaml")
+        flows.extend(["bench/flows/device/web/typing-formats.yaml", "bench/flows/device/web/popup-close.yaml"])
     if plat == "ios":
         flows.extend([
             "bench/flows/device/ios/embedded-browser.yaml",

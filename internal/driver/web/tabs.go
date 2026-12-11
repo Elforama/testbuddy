@@ -266,15 +266,18 @@ func (d *Driver) onTabDetached(session string) bool {
 		}
 	}
 	var next *tab
-	if d.cur == t {
+	if d.cur == t || d.switchTo == t {
 		next = d.nextTabLocked(t)
+		d.switchTo = next
 		if next != nil {
 			d.opening++
-		} else {
+		} else if len(d.tabs) == 0 {
 			d.notes = append(d.notes, "web: the last tab closed")
 		}
 	}
+	more := len(d.tabs) > 0
 	d.mu.Unlock()
+	d.page.detached(session, more)
 	if next != nil {
 		go d.switchBack(next)
 	}
@@ -340,6 +343,9 @@ func (d *Driver) switchBack(t *tab) {
 	}
 	prev := d.cur
 	d.driveLocked(t)
+	if d.switchTo == t {
+		d.switchTo = nil
+	}
 	url := tree.FrameTree.Frame.URL
 	d.mainFrame, d.pageURL = tree.FrameTree.Frame.ID, url
 	d.loading = rs.Result.Value != "complete"

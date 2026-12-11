@@ -456,7 +456,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: >-
           bin/tb test bench/flows/scenarios bench/flows/scripting.yaml bench/flows/device/navigation-deep-link.yaml
-          bench/flows/device/web/typing-formats.yaml
+          bench/flows/device/web/typing-formats.yaml bench/flows/device/web/popup-close.yaml
           -e BENCH=http://127.0.0.1:7360/ -e BENCH_NAVIGATION_URL=http://127.0.0.1:7360/#/navigation/level/3
           -p web --headless --shard ${{ matrix.shard }}/3 --retries 1 --format junit --output build/e2e/web-scenarios.xml --debug-output build/e2e/web-scenarios
       # Issue #421: in a session, a tap by a label that changed in place since the last look fails

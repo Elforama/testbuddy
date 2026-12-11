@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -246,6 +247,14 @@ func (d *Driver) spliceFrames(ctx context.Context, nodes []rawNode) []rawNode {
 }
 
 func (d *Driver) Screen(ctx context.Context) (*ui.Screen, error) {
+	s, err := d.screen(ctx)
+	if errors.Is(err, errSessionGone) {
+		return d.screen(ctx)
+	}
+	return s, err
+}
+
+func (d *Driver) screen(ctx context.Context) (*ui.Screen, error) {
 	seq := d.Seq()
 	var js string
 	err := d.eval(ctx, "window.__tb && window.__tb.doc === document ? window.__tb.snapshot() : null", &js)

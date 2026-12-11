@@ -141,6 +141,7 @@ type Driver struct {
 
 	tabs          []*tab
 	cur           *tab
+	switchTo      *tab
 	claimed       map[string]bool
 	opening       int
 	focusN        int
