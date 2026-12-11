@@ -37,13 +37,20 @@ func TestGraph(t *testing.T) {
 		"[1:v]split=2[r0][r1]",
 		"[b][r0]overlay=x='0.5000*W-w/2':y='0.2500*H-h/2':enable='between(t,1.000,1.600)'",
 		"y='H*(0.8000+(-0.6000)*min(max((t-2.000)/0.500,0),1))-h/2'",
+		"[2:v]overlay=x=486:y=426:enable='between(t,2.000,2.800)'",
 		"pad=1080:2582:0:0:color=0x1c1c1e",
-		"[2:v]overlay=x=0:y=2400:enable='between(t,0.000,1.000)'",
-		"[3:v]overlay=x=0:y=2400:enable='between(t,1.000,2.000)'[v]",
+		"[3:v]overlay=x=0:y=2400:enable='between(t,0.000,1.000)'",
+		"[4:v]overlay=x=0:y=2400:enable='between(t,1.000,2.000)'[v]",
 	} {
 		if !strings.Contains(g, want) {
 			t.Errorf("graph lacks %q:\n%s", want, g)
 		}
+	}
+	if strings.Index(g, "[2:v]overlay") > strings.Index(g, "[r1]overlay") {
+		t.Errorf("the swipe's ring is drawn under its path:\n%s", g)
+	}
+	if strings.Count(g, ":v]overlay=x=") != 3 {
+		t.Errorf("want a path for the swipe only:\n%s", g)
 	}
 	if strings.Index(g, "pad=") < strings.Index(g, "[r1]overlay") {
 		t.Errorf("the band comes before the rings:\n%s", g)
@@ -175,5 +182,35 @@ func TestBurnSteadiesASparseVideo(t *testing.T) {
 	}
 	if n, _ := strconv.Atoi(m[len(m)-1][1]); n < 60 {
 		t.Errorf("%d frames, want about 30 a second", n)
+	}
+}
+
+func TestSwipePathImage(t *testing.T) {
+	sw := Touch{Kind: "swipe", Pts: [][2]float64{{0.5, 0.8}, {0.5, 0.2}}}
+	box := pathBox(sw, 400, 800)
+	img := pathImage(sw, 400, 800)
+	if img.Bounds().Dx() != box.Dx() || img.Bounds().Dy() != box.Dy() {
+		t.Fatalf("image %v, box %v", img.Bounds(), box)
+	}
+	at := func(x, y float64) uint8 { return img.NRGBAAt(int(x)-box.Min.X, int(y)-box.Min.Y).A }
+	for _, y := range []float64{640, 500, 400, 300, 170} {
+		if at(200, y) == 0 {
+			t.Errorf("no line at (200, %v)", y)
+		}
+	}
+	if at(200+40, 400) != 0 {
+		t.Error("the line is too wide")
+	}
+	if at(200+5, 172) == 0 || at(200+5, 400) != 0 {
+		t.Error("no arrowhead at the end")
+	}
+	for _, tc := range []Touch{
+		{Kind: "tap", Pts: [][2]float64{{0.5, 0.5}}},
+		{Kind: "swipe", Pts: [][2]float64{{0.5, 0.5}, {0.5, 0.5}}},
+		{Kind: "swipe", Pts: [][2]float64{{0.5, 0.5}}},
+	} {
+		if hasPath(tc) {
+			t.Errorf("%v has no path to draw", tc)
+		}
 	}
 }

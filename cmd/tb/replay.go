@@ -43,7 +43,7 @@ are left.
   --timeline              also write timeline.html there: each step with its screens
   --record                record the screen from start to finish (recording.mp4 there)
   --annotate[=TIME]       with --record: a video a person can follow (one for a PR): each
-                          tap's result stays up TIME after it (default 1s; e.g. 0.5s, 3s; 0
+                          tap's result stays up TIME after it (default 2s; e.g. 0.5s, 3s; 0
                           for no holds), captions name each step, rings show each touch
                           (drawn with ffmpeg)
   --events-port N         with --annotate: show events sent to 127.0.0.1:N/event (tb mark)

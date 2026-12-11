@@ -74,15 +74,15 @@ the device saved something, and may be incomplete. Without `--record`, nothing i
 
 `--annotate` (with `--record` only) makes a video a person can follow, one to attach to a pull
 request: tb otherwise acts as soon as the screen lets it, too fast to see what each step did.
-A step that taps or swipes is held until a second has passed since its touch, so its result
+A step that taps or swipes is held until two seconds have passed since its touch, so its result
 shows under its own caption: on a slow device most of a step is the wait for its target, and
 the touch comes at its end. Another step that acts on the app (typing, a launch, back, ...)
-and took less than a second is held until it has lasted a second; one that took longer is
-not lengthened. `--annotate=TIME` (or `--annotate TIME`) sets that time: `0.5s`, `500ms`, `3s`,
-or seconds, `2`, up to a minute; `--annotate=0` holds nothing and only draws the captions and
+and took less than two seconds is held until it has lasted two seconds; one that took longer is
+not lengthened. `--annotate=TIME` (or `--annotate TIME`) sets that time (2s by default): `0.5s`, `500ms`, `3s`,
+or seconds, `1`, up to a minute; `--annotate=0` holds nothing and only draws the captions and
 touches. Checks, scripts and failed steps are not held. Once the recording stops, tb draws
-on it a ring where each tap, double tap and long press landed, moving along each swipe, and
-adds a dark band below the recording that names the step that was running (the text is
+on it a ring where each tap, double tap and long press landed, moving along each swipe over a line with an arrow from
+where the swipe, scroll or drag began to where it ended, and adds a dark band below the recording that names the step that was running (the text is
 also written beside the video as `recording.srt`). The band is extra height, so the text
 never covers the app. The devices cannot show tb's own touches (iOS and Chrome have no
 setting for it, and Android's "Show taps" is a dot too small and brief for a video), so tb

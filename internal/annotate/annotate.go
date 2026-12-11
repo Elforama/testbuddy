@@ -103,6 +103,16 @@ func Burn(ctx context.Context, path string, d Drawing) error {
 			return err
 		}
 		inputs = append(inputs, "-loop", "1", "-i", "ring.png")
+		for i, t := range touches {
+			if !hasPath(t) {
+				continue
+			}
+			name := fmt.Sprintf("path-%03d.png", i)
+			if err := writePNG(filepath.Join(tmp, name), pathImage(t, w, h)); err != nil {
+				return err
+			}
+			inputs = append(inputs, "-i", name)
+		}
 	}
 	band := 0
 	if len(caps) > 0 {
@@ -342,10 +352,15 @@ func graph(f frame) string {
 			outs = append(outs, fmt.Sprintf("[r%d]", i))
 		}
 		g = append(g, "[1:v]split="+strconv.Itoa(len(f.touches))+strings.Join(outs, ""))
+		input = 2
 		for i, t := range f.touches {
+			if hasPath(t) {
+				box := pathBox(t, f.w, f.h)
+				step(fmt.Sprintf("[%s][%d:v]overlay=x=%d:y=%d:enable='between(t,%s,%s)'", cur, input, box.Min.X, box.Min.Y, secs(t.At), secs(t.At+touchShown(t))))
+				input++
+			}
 			step(fmt.Sprintf("[%s][r%d]overlay=%s:shortest=0:eof_action=pass", cur, i, overlayAt(t)))
 		}
-		input = 2
 	}
 	band := 0
 	if f.band > 0 && len(f.caps) > 0 {
