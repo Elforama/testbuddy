@@ -252,6 +252,39 @@ func TestIssue585DoDoesNotWaitWithNoScreenToCompare(t *testing.T) {
 	}
 }
 
+func appWindowAt(b ui.Rect) func() []*ui.Window {
+	return func() []*ui.Window {
+		nodes := []*ui.Node{
+			{Class: "android.widget.FrameLayout", Bounds: b, Enabled: true, Visible: true},
+			{Class: "android.widget.TextView", Text: "Playing", Depth: 1, Enabled: true, Visible: true, Bounds: ui.Rect{L: b.L, T: b.T, R: b.R, B: b.T + 50}},
+		}
+		bar := &ui.Window{Type: "system", Package: "com.android.systemui", Bounds: ui.Rect{R: 400, B: 30},
+			Nodes: []*ui.Node{{Class: "android.widget.FrameLayout", Bounds: ui.Rect{R: 400, B: 30}, Enabled: true, Visible: true}}}
+		return []*ui.Window{{Type: "app", Package: "com.app", Active: true, Bounds: b, Nodes: nodes}, bar}
+	}
+}
+
+func TestIssue585DoDoesNotWaitOnAppWindowsSmallerThanTheStoredScreen(t *testing.T) {
+	for name, windows := range map[string]func() []*ui.Window{
+		"landscape app on a portrait-sized screen": appWindowAt(ui.Rect{R: 800, B: 360}),
+		"split-screen half":                        appWindowAt(ui.Rect{T: 30, R: 400, B: 390}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := New()
+			a := newActivitySwitch(time.Hour, 0)
+			a.nextApp = false
+			a.instead = windows
+			addSwitchDev(s, a)
+			call(t, s.look, nil, "")
+			t0 := time.Now()
+			call(t, s.do, map[string]any{"commands": "tapOn: Controls"}, "")
+			if took := time.Since(t0); took > 300*time.Millisecond {
+				t.Errorf("tb do took %s on a %s", took, name)
+			}
+		})
+	}
+}
+
 func TestIssue585DoDoesNotWaitOnAnAppThatShowsNothing(t *testing.T) {
 	s := New()
 	a := newActivitySwitch(0, 0, item{class: "android.widget.FrameLayout", id: "android:id/content", top: 0})

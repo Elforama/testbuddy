@@ -29,7 +29,7 @@ func screenShown(s *ui.Screen) bool {
 		return false
 	}
 	for _, w := range s.Windows {
-		if len(w.Nodes) > 1 && coversHalf(s, w.Bounds) {
+		if len(w.Nodes) > 1 && (w.Type == "app" || coversHalf(s, w.Bounds)) {
 			return true
 		}
 	}
