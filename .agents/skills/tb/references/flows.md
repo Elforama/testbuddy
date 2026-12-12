@@ -42,7 +42,9 @@ relative to the element. Prefer selectors.
 ## Steps
 
 **App**: `launchApp` (`appId`, `clearState`, `clearKeychain`, `stopApp`, `permissions:
-{all: allow, camera: deny, notifications: unset, ...}`, `arguments`), `stopApp`, `killApp`,
+{all: allow, camera: deny, notifications: unset, ...}`: a named group wins over `all`, a full
+name like `android.permission.CAMERA` over a group, and deny over allow where two groups share
+a permission; `arguments`), `stopApp`, `killApp`,
 `clearState`, `clearKeychain`, `openLink` (`link`, `autoVerify`, `browser`), `setPermissions`,
 `addMedia`.
 

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -543,25 +542,44 @@ func (d *Driver) setPermissions(ctx context.Context, appID string, perms map[str
 
 func resolvePermissions(perms map[string]string, requested map[string]bool) map[string]string {
 	want := map[string]string{}
-	if v, ok := perms["all"]; ok {
+	if v := permissionValue(perms["all"]); v != "" {
 		for perm := range requested {
 			want[perm] = v
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(perms)) {
-		if name == "all" || strings.Contains(name, ".") {
+	groups := map[string]string{}
+	for name, raw := range perms {
+		v := permissionValue(raw)
+		if v == "" || name == "all" || strings.Contains(name, ".") {
 			continue
 		}
 		for _, perm := range permissionGroups[strings.ToLower(name)] {
-			want[perm] = perms[name]
+			if prev, ok := groups[perm]; !ok || permissionRank[v] > permissionRank[prev] {
+				groups[perm] = v
+			}
 		}
 	}
-	for name, v := range perms {
-		if strings.Contains(name, ".") {
+	maps.Copy(want, groups)
+	for name, raw := range perms {
+		if v := permissionValue(raw); v != "" && strings.Contains(name, ".") {
 			want[name] = v
 		}
 	}
 	return want
+}
+
+var permissionRank = map[string]int{"allow": 0, "unset": 1, "deny": 2}
+
+func permissionValue(v string) string {
+	switch strings.ToLower(v) {
+	case "allow", "always", "inuse", "whileinuse":
+		return "allow"
+	case "deny", "never":
+		return "deny"
+	case "unset":
+		return "unset"
+	}
+	return ""
 }
 
 func (d *Driver) uidOpMode(ctx context.Context, appID, op string) (string, error) {

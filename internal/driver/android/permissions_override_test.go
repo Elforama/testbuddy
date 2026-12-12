@@ -81,10 +81,11 @@ func TestIssue583NamedPermissionOverridesAll(t *testing.T) {
 	const camera = "android.permission.CAMERA"
 	const audio = "android.permission.RECORD_AUDIO"
 	const fine = "android.permission.ACCESS_FINE_LOCATION"
+	const storage = "android.permission.READ_EXTERNAL_STORAGE"
 	starts := map[string]map[string]bool{
-		"nothing granted":    {camera: false, audio: false, fine: false},
-		"everything granted": {camera: true, audio: true, fine: true},
-		"mixed":              {camera: false, audio: true, fine: false},
+		"nothing granted":    {camera: false, audio: false, fine: false, storage: false},
+		"everything granted": {camera: true, audio: true, fine: true, storage: true},
+		"mixed":              {camera: false, audio: true, fine: false, storage: true},
 	}
 	cases := []struct {
 		name  string
@@ -95,6 +96,18 @@ func TestIssue583NamedPermissionOverridesAll(t *testing.T) {
 		{"all deny, camera allow", map[string]string{"all": "deny", "camera": "allow"}, map[string]bool{camera: true, audio: false, fine: false}},
 		{"all allow, qualified camera deny", map[string]string{"all": "allow", camera: "deny"}, map[string]bool{camera: false, audio: true, fine: true}},
 		{"all deny, location allow", map[string]string{"all": "deny", "location": "allow"}, map[string]bool{camera: false, audio: false, fine: true}},
+		{"all allow, location inuse", map[string]string{"all": "allow", "location": "inuse"}, map[string]bool{camera: true, audio: true, fine: true}},
+		{"all allow, location always", map[string]string{"all": "allow", "location": "always"}, map[string]bool{camera: true, audio: true, fine: true}},
+		{"all deny, location whileinuse", map[string]string{"all": "deny", "location": "whileinuse"}, map[string]bool{camera: false, audio: false, fine: true}},
+		{"all allow, location never", map[string]string{"all": "allow", "location": "never"}, map[string]bool{camera: true, audio: true, fine: false}},
+		{"all allow, camera unknown value", map[string]string{"all": "allow", "camera": "sometimes"}, map[string]bool{camera: true, audio: true, fine: true}},
+		{"all deny, camera unknown value", map[string]string{"all": "deny", "camera": "sometimes"}, map[string]bool{camera: false, audio: false, fine: false}},
+		{"overlapping groups, storage allow, photos deny", map[string]string{"storage": "allow", "photos": "deny"}, map[string]bool{storage: false}},
+		{"overlapping groups, storage deny, photos allow", map[string]string{"storage": "deny", "photos": "allow"}, map[string]bool{storage: false}},
+		{"overlapping groups, all deny, medialibrary allow, photos allow", map[string]string{"all": "deny", "medialibrary": "allow", "photos": "allow"}, map[string]bool{storage: true, camera: false}},
+		{"qualified allow over group deny", map[string]string{"camera": "deny", camera: "allow"}, map[string]bool{camera: true}},
+		{"qualified deny over group allow", map[string]string{"location": "allow", fine: "deny"}, map[string]bool{fine: false}},
+		{"qualified deny over overlapping groups allow", map[string]string{"storage": "allow", "photos": "allow", storage: "deny"}, map[string]bool{storage: false}},
 	}
 	for _, via := range []string{"setPermissions", "launchApp"} {
 		for startName, start := range starts {
@@ -115,8 +128,11 @@ func TestIssue583NamedPermissionOverridesAll(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if got := dev.state(); fmt.Sprint(got) != fmt.Sprint(c.want) {
-						t.Errorf("permissions %v, want %v", got, c.want)
+					got := dev.state()
+					for perm, want := range c.want {
+						if got[perm] != want {
+							t.Errorf("%s granted=%t, want %t (all: %v)", perm, got[perm], want, got)
+						}
 					}
 				})
 			}
