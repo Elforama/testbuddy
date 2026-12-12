@@ -1,0 +1,2 @@
+recording.mp4 runs 1435 ms behind tb's clock (its start mark shows at 1.44 s): captions and touches moved to match
+the video shows no captions or touches: ffmpeg could not draw on the video: signal: killed:  / context deadline exceeded:
