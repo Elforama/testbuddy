@@ -526,6 +526,32 @@ without an error, and the step right after reads the opener. Before the fix the 
 the close went to the closed tab and failed ("Session with given id not found") or waited with no
 deadline. It runs in the web scenario set (CI, `scenarios.py`) as a standalone flow.
 
+**Contenteditable fields (web only, issue #584).** `editable.html`, a page of its own next to the
+app, holds the kinds of field comment boxes, chat inputs and rich text editors use:
+
+| Element | Id | Content |
+|---|---|---|
+| Note | `editable_note` | `contenteditable` with plain text: "Buy milk". |
+| List | `editable_list` | `contenteditable` holding two paragraphs, "First line" and "Second line". |
+| Message | `editable_mention` | "Thanks @Sam for this", where "@Sam" (`editable_chip`) is `contenteditable="false"`, as a mention chip is. |
+| Letter | `editable_letter` | three paragraphs, "Dear Sam", an empty one (a blank line the user typed) and "Thanks". |
+| Comment | `editable_comment` | an empty `contenteditable` with an empty paragraph inside, typed into. |
+| Paste here | `editable_paste` | a plain input that takes the pasted text. |
+
+[`flows/device/web/contenteditable-copy.yaml`](flows/device/web/contenteditable-copy.yaml) copies
+each field with `copyTextFrom` and checks the copied text with `assertTrue`, types into the
+comment and copies it, then pastes it into the input.
+[`checks/web-contenteditable-read.sh`](checks/web-contenteditable-read.sh) runs `tb read` on the
+same fields, with and without `--equals`. A contenteditable's text is the text it shows, line by
+line: each block or `<br>` starts a line, so paragraphs join with one line break and an empty
+paragraph or a second `<br>` is a blank line kept in the text; a block's last `<br>` adds no
+line; spaces collapse as the page shows them (kept under `white-space: pre*`), a non-breaking
+space reads as a space, hidden text is left out and a non-editable chip inside counts. Only the
+editing host carries this value; an element inside it reads its own text. Before the fix
+`copyTextFrom` took the field's label or nothing ("it has no text") and `tb read` gave "". The
+flow runs in the web scenario set (CI, `scenarios.py`) as a standalone flow, the check in the
+CI web job.
+
 ## 15. Screen transitions
 
 A screen that closes over the next one while the app is busy: it is already gone for

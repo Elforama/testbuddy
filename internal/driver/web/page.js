@@ -393,6 +393,59 @@
   };
 
   const shownValue = (el) => (el.type || '').toLowerCase() === 'password' ? '\u2022'.repeat(el.value.length) : el.value;
+  const BLOCK_DISPLAY = /^(block|list-item|flex|grid|table|table-row|table-caption|flow-root)$/;
+  const KEEP_SPACES = /^(pre|pre-wrap|pre-line|break-spaces)/;
+  const editableValue = (host) => {
+    const lines = [];
+    let line = '';
+    const breakLine = () => {
+      lines.push(line.replace(/ +$/, ''));
+      line = '';
+    };
+    const endLine = () => {
+      if (line) breakLine();
+    };
+    const walk = (el, keep, shown) => {
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) {
+          if (!shown) continue;
+          let t = n.textContent;
+          if (keep) {
+            const parts = t.split('\n');
+            line += parts[0];
+            for (let i = 1; i < parts.length; i++) {
+              breakLine();
+              line += parts[i];
+            }
+            continue;
+          }
+          t = t.replace(/[ \t\n\r\f]+/g, ' ');
+          if (t.startsWith(' ') && (line === '' || line.endsWith(' '))) t = t.slice(1);
+          line += t;
+          continue;
+        }
+        if (n.nodeType !== 1) continue;
+        if (n.tagName === 'BR') {
+          if (shown) breakLine();
+          continue;
+        }
+        let cs;
+        try { cs = getComputedStyle(n); } catch (e) { continue; }
+        if (cs.display === 'none') continue;
+        const block = BLOCK_DISPLAY.test(cs.display);
+        if (block) endLine();
+        walk(n, KEEP_SPACES.test(cs.whiteSpace), cs.visibility === 'visible');
+        if (block) endLine();
+      }
+    };
+    let cs = null;
+    try { cs = getComputedStyle(host); } catch (e) {}
+    walk(host, !!cs && KEEP_SPACES.test(cs.whiteSpace), !cs || cs.visibility === 'visible');
+    line = line.replace(/ +$/, '');
+    if (line) lines.push(line);
+    return lines.join('\n').replace(/\u00a0/g, ' ');
+  };
+  const editingHost = (el) => el.isContentEditable && !(el.parentElement && el.parentElement.isContentEditable);
 
   const PHRASING = new Set(['A', 'ABBR', 'B', 'BDI', 'BDO', 'CITE', 'CODE', 'DATA', 'DEL', 'DFN', 'EM', 'I', 'INS', 'KBD', 'LABEL', 'MARK', 'Q', 'S', 'SAMP', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'VAR']);
   const ownPiece = (n) => {
@@ -539,6 +592,7 @@
       if (label) n.cd = label;
       if (el.placeholder) n.h = el.placeholder;
       if (tag === 'input' || tag === 'textarea') n.v = shownValue(el) || '';
+      else if (editingHost(el)) n.v = editableValue(el);
       else if (role === 'slider') n.v = el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow') || '';
       if (role) n.r = role;
       else if (type === 'range') n.r = 'slider';

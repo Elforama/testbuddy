@@ -456,7 +456,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: >-
           bin/tb test bench/flows/scenarios bench/flows/scripting.yaml bench/flows/device/navigation-deep-link.yaml
-          bench/flows/device/web/typing-formats.yaml bench/flows/device/web/popup-close.yaml
+          bench/flows/device/web/typing-formats.yaml bench/flows/device/web/popup-close.yaml bench/flows/device/web/contenteditable-copy.yaml
           -e BENCH=http://127.0.0.1:7360/ -e BENCH_NAVIGATION_URL=http://127.0.0.1:7360/#/navigation/level/3
           -p web --headless --shard ${{ matrix.shard }}/3 --retries 1 --format junit --output build/e2e/web-scenarios.xml --debug-output build/e2e/web-scenarios
       # Issue #421: in a session, a tap by a label that changed in place since the last look fails
@@ -464,6 +464,9 @@ jobs:
       - name: Check a session tap on a relabelled button
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bench/checks/relabel-tap.sh web http://127.0.0.1:7360/
+      - name: Check tb read on contenteditable fields
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: bench/checks/web-contenteditable-read.sh http://127.0.0.1:7360/
       # The journey once more, recorded with captions and touches for the pull request
       # (the recordings job). Not timed, and a failure here only warns.
       - name: Record the journey with --annotate
