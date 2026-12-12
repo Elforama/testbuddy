@@ -1,0 +1,21 @@
+appId: ${(BENCH || 'http://127.0.0.1:7360/') + 'editable.html'}
+name: Copying the text of contenteditable fields
+tags: [scenarios]
+---
+- launchApp: {clearState: true}
+- assertVisible: {id: editable_title}
+- copyTextFrom: {id: editable_note}
+- assertTrue: ${maestro.copiedText == 'Buy milk'}
+- copyTextFrom: {id: editable_list}
+- assertTrue: '${maestro.copiedText == "First line\nSecond line"}'
+- copyTextFrom: {id: editable_mention}
+- assertTrue: ${maestro.copiedText == 'Thanks @Sam for this'}
+- copyTextFrom: {id: editable_letter}
+- assertTrue: '${maestro.copiedText == "Dear Sam\n\nThanks"}'
+- tapOn: {id: editable_comment}
+- inputText: "Ship it"
+- copyTextFrom: {id: editable_comment}
+- assertTrue: ${maestro.copiedText == 'Ship it'}
+- tapOn: {id: editable_paste}
+- pasteText
+- assertVisible: {id: editable_paste, text: "Ship it"}

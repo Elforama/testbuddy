@@ -13,6 +13,7 @@ import (
 	"github.com/elforama/testbuddy/internal/driver"
 	"github.com/elforama/testbuddy/internal/flow"
 	"github.com/elforama/testbuddy/internal/js"
+	"github.com/elforama/testbuddy/internal/ui"
 )
 
 type DarkModer interface {
@@ -166,7 +167,7 @@ func (r *Runner) exec(ctx context.Context, c *flow.Command, f *flow.Flow) (Statu
 		if err != nil {
 			return "", err
 		}
-		for _, v := range []string{n.Text, n.Hint, n.Desc, n.Error} {
+		for _, v := range []string{webEditableValue(d.Platform(), n), n.Text, n.Hint, n.Desc, n.Error} {
 			if v != "" {
 				r.copied = &v
 				return "", nil
@@ -534,6 +535,13 @@ func (r *Runner) exec(ctx context.Context, c *flow.Command, f *flow.Flow) (Statu
 		return "", failf("%s blocks run only in multi-device flows", c.Name)
 	}
 	return "", fmt.Errorf("command %s is not implemented", c.Name)
+}
+
+func webEditableValue(platform string, n *ui.Node) string {
+	if platform != "web" || !n.Editable {
+		return ""
+	}
+	return n.Value
 }
 
 func dirOf(p string) string {

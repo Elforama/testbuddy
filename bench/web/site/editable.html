@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Editable text</title><link rel="stylesheet" href="style.css">
+<style>[contenteditable] { border: 1px solid #888; min-height: 1.5em; padding: 4px; margin: 8px 0 }</style></head>
+<body>
+<h1 id="editable_title">Editable text</h1>
+<div id="editable_note" contenteditable aria-label="Note">Buy milk</div>
+<div id="editable_list" contenteditable aria-label="List"><p>First line</p><p>Second line</p></div>
+<div id="editable_mention" contenteditable aria-label="Message">Thanks <span id="editable_chip" contenteditable="false">@Sam</span> for this</div>
+<div id="editable_letter" contenteditable aria-label="Letter"><p>Dear Sam</p><p><br></p><p>Thanks</p></div>
+<div id="editable_comment" contenteditable aria-label="Comment"><p id="editable_comment_line"><br></p></div>
+<input id="editable_paste" aria-label="Paste here">
+</body>
+</html>

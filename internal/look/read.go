@@ -76,6 +76,9 @@ func (l *Listing) reading(e *Element) (string, bool) {
 		return "off", true
 	case e.isField():
 		if l.Platform == "web" {
+			if n.Value == "" && !webFormField(n.Class) {
+				return n.Text, true
+			}
 			return n.Value, true
 		}
 		if n.ShowingHint || n.Text == n.Hint {
@@ -87,6 +90,10 @@ func (l *Listing) reading(e *Element) (string, bool) {
 	}
 	whole := e.wholeLabel()
 	return whole, whole != ""
+}
+
+func webFormField(class string) bool {
+	return strings.HasPrefix(class, "input") || strings.HasPrefix(class, "textarea")
 }
 
 func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
