@@ -137,7 +137,10 @@ a 1 s press), and checks that tb says when the app saw a press cut short (issue 
 tap and a long press each pass with a note in their trace. A flow cannot see it.
 [`android-shell-timeout.py`](checks/android-shell-timeout.py) sends the Android agent an `sh`
 op whose command leaves a child running past its timeout, and checks on the device that the
-child was killed with it (issue #74).
+child was killed with it (issue #74). [`android-activity-switch-look.sh`](checks/android-activity-switch-look.sh)
+opens eight scenarios from the list, each a new Activity, and checks that `tb do`'s screen and a
+`tb look` straight after list the new screen, not the empty gap while one Activity window
+replaces the other (issue #585): a flow cannot see what `tb do` and `tb look` report.
 
 The [device flows](flows/device) also check iPhone rotation, browser handoff, and two
 Controls and Accessibility cases that run on native iOS and both Flutter builds.

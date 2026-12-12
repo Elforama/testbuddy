@@ -157,8 +157,9 @@ func (s *Service) do(ctx context.Context, req daemon.Request, send func(daemon.R
 	for _, n := range result.Notes {
 		fmt.Fprintf(&out, "note: %s\n", n)
 	}
-	if d.last != nil {
-		runner.SetSeen(d.last.Screen)
+	before := d.last
+	if before != nil {
+		runner.SetSeen(before.Screen)
 	}
 	started := time.Now()
 	d.takeLogs()
@@ -218,7 +219,7 @@ func (s *Service) do(ctx context.Context, req daemon.Request, send func(daemon.R
 	for _, l := range result.Log {
 		fmt.Fprintf(&appLog, "log: %s\n", l)
 	}
-	scr, serr := readNow(ctx, d)
+	scr, serr := readWithAppWindow(ctx, d, before)
 	if serr == nil {
 		now := look.Build(scr, d.refs)
 		if query := missedQuery(runErr); query != "" {
