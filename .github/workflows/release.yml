@@ -125,7 +125,7 @@ jobs:
           (cd dist && sha256sum -c --ignore-missing checksums.txt)
           mkdir -p "$RUNNER_TEMP/tb"
           if [ "${{ matrix.ext }}" = zip ]; then
-            unzip -q "dist/$NAME.zip" -d "$RUNNER_TEMP/tb"
+            ZIP="dist/$NAME.zip" DEST="$RUNNER_TEMP/tb" pwsh -NoProfile -Command 'Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST'
           else
             tar -xzf "dist/$NAME.tar.gz" -C "$RUNNER_TEMP/tb"
           fi
