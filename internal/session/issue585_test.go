@@ -21,8 +21,11 @@ type activitySwitch struct {
 	gap, bare time.Duration
 	next      []item
 	nextApp   bool
+	instead   func() []*ui.Window
+	restless  bool
 	mu        sync.Mutex
 	tapped    time.Time
+	timeouts  []time.Duration
 }
 
 func newActivitySwitch(gap, bare time.Duration, next ...item) *activitySwitch {
@@ -77,6 +80,11 @@ func (a *activitySwitch) Screen(ctx context.Context) (*ui.Screen, error) {
 	system := &ui.Window{Type: "system", Package: "com.android.systemui", Bounds: ui.Rect{R: 400, B: 30},
 		Nodes: []*ui.Node{{Class: "android.widget.FrameLayout", Bounds: ui.Rect{R: 400, B: 30}, Enabled: true, Visible: true}}}
 	s := &ui.Screen{Platform: "android", Width: 400, Height: 800, Seq: a.seqNow(), Windows: []*ui.Window{system}}
+	if a.instead != nil {
+		s.Windows = a.instead()
+		s.Link()
+		return s, nil
+	}
 	if p >= 1 {
 		if p == 1 {
 			a.fakeDriver.showSilently()
@@ -94,6 +102,13 @@ func (a *activitySwitch) Screen(ctx context.Context) (*ui.Screen, error) {
 }
 
 func (a *activitySwitch) Settle(ctx context.Context, since int64, noChangeMs int, timeout time.Duration) (driver.SettleResult, error) {
+	a.mu.Lock()
+	a.timeouts = append(a.timeouts, timeout)
+	a.mu.Unlock()
+	if a.restless {
+		time.Sleep(timeout)
+		return driver.Restless, nil
+	}
 	if since < a.seqNow() {
 		return driver.Changed, nil
 	}
@@ -162,8 +177,78 @@ func TestIssue585DoWaitIsBoundedWhenNoAppWindowComes(t *testing.T) {
 	if !resp.OK {
 		t.Fatalf("resp %+v", resp)
 	}
-	if limit := appWindowWait() + time.Second; took > limit {
+	if limit := appWindowQuiet() + 500*time.Millisecond; took > limit {
 		t.Errorf("tb do waited %s for an app window that never came, over %s", took, limit)
+	}
+}
+
+func TestIssue585DoWaitHoldsItsLimitWhenTheScreenStaysRestless(t *testing.T) {
+	s := New()
+	a := newActivitySwitch(time.Hour, 0)
+	a.nextApp = false
+	a.restless = true
+	addSwitchDev(s, a)
+	call(t, s.look, nil, "")
+	t0 := time.Now()
+	resp, _ := call(t, s.do, map[string]any{"commands": "tapOn: Controls"}, "")
+	took := time.Since(t0)
+	if !resp.OK {
+		t.Fatalf("resp %+v", resp)
+	}
+	if limit := appWindowWait() + 500*time.Millisecond; took > limit {
+		t.Errorf("tb do waited %s on a restless screen with no app window, over %s", took, limit)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, to := range a.timeouts {
+		if to > appWindowWait() {
+			t.Errorf("a settle was given %s, more than the whole %s wait", to, appWindowWait())
+		}
+	}
+}
+
+func fullScreenSystem(texts ...string) func() []*ui.Window {
+	return func() []*ui.Window {
+		nodes := []*ui.Node{{Class: "android.widget.FrameLayout", Bounds: ui.Rect{R: 400, B: 800}, Enabled: true, Visible: true}}
+		for i, txt := range texts {
+			nodes = append(nodes, &ui.Node{Class: "android.widget.TextView", Text: txt, Depth: 1, Enabled: true, Visible: true,
+				Bounds: ui.Rect{T: 100 + 60*i, R: 400, B: 150 + 60*i}})
+		}
+		return []*ui.Window{{Type: "system", Package: "com.android.systemui", Bounds: ui.Rect{R: 400, B: 800}, Nodes: nodes}}
+	}
+}
+
+func TestIssue585DoDoesNotWaitOnSystemScreens(t *testing.T) {
+	for name, windows := range map[string]func() []*ui.Window{
+		"notification shade": fullScreenSystem("Internet", "Bluetooth", "Do Not Disturb", "No notifications"),
+		"lock screen":        fullScreenSystem("12:30", "Swipe up to unlock"),
+		"screen off":         func() []*ui.Window { return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := New()
+			a := newActivitySwitch(time.Hour, 0)
+			a.nextApp = false
+			a.instead = windows
+			addSwitchDev(s, a)
+			call(t, s.look, nil, "")
+			t0 := time.Now()
+			call(t, s.do, map[string]any{"commands": "tapOn: Controls"}, "")
+			if took := time.Since(t0); took > 300*time.Millisecond {
+				t.Errorf("tb do took %s on the %s", took, name)
+			}
+		})
+	}
+}
+
+func TestIssue585DoDoesNotWaitWithNoScreenToCompare(t *testing.T) {
+	s := New()
+	a := newActivitySwitch(time.Hour, 0)
+	a.nextApp = false
+	addSwitchDev(s, a)
+	t0 := time.Now()
+	call(t, s.do, map[string]any{"commands": "tapOn: Controls"}, "")
+	if took := time.Since(t0); took > 300*time.Millisecond {
+		t.Errorf("a first tb do with no screen to compare took %s", took)
 	}
 }
 
@@ -177,7 +262,7 @@ func TestIssue585DoDoesNotWaitOnAnAppThatShowsNothing(t *testing.T) {
 	if took := time.Since(t0); took > 300*time.Millisecond {
 		t.Errorf("tb do took %s on an app that shows an empty screen", took)
 	}
-	if d.last == nil || !appShown(d.last.Screen) {
+	if d.last == nil || !screenShown(d.last.Screen) {
 		t.Error("the empty app screen should be the screen reported")
 	}
 }
