@@ -28,7 +28,7 @@ logcat=$!
 status=0
 on_shard 3 && { bin/tb test bench/flows/kill-app-android.yaml -p android --retries 1 --format junit --output build/e2e/android-kill-app.xml --debug-output build/e2e/android-kill-app || status=1; }
 bin/tb test bench/flows/scenarios bench/flows/scripting.yaml bench/flows/device/android/webview-dom.yaml bench/flows/device/android/compose-multiline.yaml bench/flows/device/android/compose-interop.yaml bench/flows/device/android/kept-stack.yaml bench/flows/device/android/restored-feed.yaml \
-    bench/flows/device/android/keyboard-scroll-clear.yaml bench/flows/device/android/keyboard-shelf.yaml bench/flows/device/android/launch-clean-task.yaml \
+    bench/flows/device/android/keyboard-scroll-clear.yaml bench/flows/device/android/keyboard-shelf.yaml bench/flows/device/android/launch-clean-task.yaml bench/flows/device/android/permission-overrides-all.yaml \
     bench/flows/device/navigation-deep-link.yaml -p android --shard "$shard" --retries 1 --format junit --output build/e2e/android-scenarios.xml --debug-output build/e2e/android-scenarios || status=1
 if on_shard 1; then
     bin/tb test bench/flows/journey.yaml -p android --retries 1 --format junit --output build/e2e/android.xml --debug-output build/e2e/android || status=1

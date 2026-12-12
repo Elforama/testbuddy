@@ -95,6 +95,11 @@ outlives a stop of the app, then launches the app three ways (launchApp, stopApp
 `launchApp: {stopApp: false}`, `launchApp: {clearState: true}`) and expects the scenario list
 each time, and the dialog gone right after stopApp: a launch after a stop starts the app in a
 clean task, and stopApp leaves no task of the app behind (issue #281).
+[`permission-overrides-all.yaml`](flows/device/android/permission-overrides-all.yaml) checks
+on Permissions that a named permission wins over `all`, through `launchApp: permissions:` and
+`setPermissions:`, both ways: `{all: allow, camera: deny}` from an app with nothing granted
+shows "Location: granted" and the camera not granted; `{all: deny, camera: allow}` from an
+app with everything granted shows "Camera: granted" and the location not granted (issue #583).
 [`guarded-dialog.yaml`](flows/device/android/guarded-dialog.yaml) opens Permissions' guarded
 consent dialog, which takes no touch for its first second, and taps "Allow" at once: that
 first tap, the first input the dialog's window ever got, changes nothing and is sent again;
