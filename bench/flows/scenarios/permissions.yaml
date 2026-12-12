@@ -67,3 +67,41 @@ tags: [scenarios]
       - scrollUntilVisible: {element: "Camera: granted", direction: UP}
       - assertVisible: "Camera: granted"
       - assertVisible: "Location: denied"
+- runFlow:
+    when: {platform: Android}
+    commands:
+      - launchApp:
+          clearState: true
+          permissions: {all: allow, camera: deny}
+      - scrollUntilVisible: {element: {id: scenario_permissions}}
+      - tapOn: {id: scenario_permissions}
+      - assertVisible: "Location: granted"
+      - assertVisible: "Camera: (not asked|denied)"
+      - launchApp:
+          clearState: true
+          permissions: {all: unset}
+      - setPermissions:
+          permissions: {all: allow, camera: deny}
+      - scrollUntilVisible: {element: {id: scenario_permissions}}
+      - tapOn: {id: scenario_permissions}
+      - assertVisible: "Location: granted"
+      - assertVisible: "Camera: (not asked|denied)"
+      - launchApp:
+          clearState: true
+          permissions: {all: allow}
+      - launchApp:
+          stopApp: true
+          permissions: {all: deny, camera: allow}
+      - scrollUntilVisible: {element: {id: scenario_permissions}}
+      - tapOn: {id: scenario_permissions}
+      - assertVisible: "Camera: granted"
+      - assertVisible: "Location: (not asked|denied)"
+      - launchApp:
+          clearState: true
+          permissions: {all: allow}
+      - setPermissions:
+          permissions: {all: deny, camera: allow}
+      - scrollUntilVisible: {element: {id: scenario_permissions}}
+      - tapOn: {id: scenario_permissions}
+      - assertVisible: "Camera: granted"
+      - assertVisible: "Location: (not asked|denied)"

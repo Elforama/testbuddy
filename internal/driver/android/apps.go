@@ -3,7 +3,9 @@ package android
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -518,22 +520,8 @@ func (d *Driver) setPermissions(ctx context.Context, appID string, perms map[str
 			expectKill = expectKill || granted
 		}
 	}
-	if v, ok := perms["all"]; ok {
-		for perm := range requested {
-			apply(perm, v)
-		}
-	}
-	for name, v := range perms {
-		if name == "all" {
-			continue
-		}
-		if strings.Contains(name, ".") {
-			apply(name, v)
-			continue
-		}
-		for _, perm := range permissionGroups[strings.ToLower(name)] {
-			apply(perm, v)
-		}
+	for perm, v := range resolvePermissions(perms, requested) {
+		apply(perm, v)
 	}
 	if len(cmds) == 0 {
 		return nil
@@ -551,6 +539,29 @@ func (d *Driver) setPermissions(ctx context.Context, appID string, perms map[str
 	}
 	_, _, err = d.Sh(ctx, script)
 	return err
+}
+
+func resolvePermissions(perms map[string]string, requested map[string]bool) map[string]string {
+	want := map[string]string{}
+	if v, ok := perms["all"]; ok {
+		for perm := range requested {
+			want[perm] = v
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(perms)) {
+		if name == "all" || strings.Contains(name, ".") {
+			continue
+		}
+		for _, perm := range permissionGroups[strings.ToLower(name)] {
+			want[perm] = perms[name]
+		}
+	}
+	for name, v := range perms {
+		if strings.Contains(name, ".") {
+			want[name] = v
+		}
+	}
+	return want
 }
 
 func (d *Driver) uidOpMode(ctx context.Context, appID, op string) (string, error) {

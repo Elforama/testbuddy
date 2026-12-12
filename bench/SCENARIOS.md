@@ -206,6 +206,13 @@ before then and carry it off the top (issue #291). From this change on, the perm
 flow's timings are not like for like with v0.5.3 and earlier, whose flow had an
 `assertVisible` between the launch and the scroll (and which can fail the new step).
 
+The flow ends, on Android only, by checking that a named permission wins over `all` (issue
+#583), through `launchApp: permissions:` and `setPermissions:`, both ways: `{all: allow,
+camera: deny}` from an app with nothing granted shows "Location: granted" and the camera not
+granted; `{all: deny, camera: allow}` from an app with everything granted shows "Camera:
+granted" and the location not granted. From this change on, the Android permissions flow's
+timings are not like for like with earlier runs.
+
 | Element | Id | Behaviour |
 |---|---|---|
 | Camera | `perm_camera` / `perm_camera_status` | "Ask camera" / "Camera: not asked". Android `CAMERA`; iOS AVCaptureDevice video; web `getUserMedia({video:true})` (status "denied" when unavailable). |
