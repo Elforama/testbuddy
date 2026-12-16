@@ -106,6 +106,7 @@ class FakeField(
     override var inputType: Int = 0,
     override var packageName: CharSequence? = null,
     override var maxLength: Int = -1,
+    override val compose: Boolean = false,
 ) : Field {
     override val text: CharSequence? get() = value
     val selects = ArrayList<Pair<Int, Int>>()
