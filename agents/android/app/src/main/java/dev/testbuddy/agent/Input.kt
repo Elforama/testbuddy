@@ -820,6 +820,7 @@ class Input(
 
     companion object {
         const val FRAME_MS = 16L
+        const val DIAGNOSTIC_UNUSED = 1
         const val DOUBLE_TAP_CONTACT_MS = 100L
         const val DOUBLE_TAP_GAP_MS = 80L
         const val DOUBLE_TAP_PAUSE_MS = 120L
