@@ -207,8 +207,6 @@ class Input(
             if (!typeAcknowledged(typing, 1, events, stopOnFocusMove = false)) return false
         } else {
             val chunkFrom = if (sameField && !typing.cased(0)) probe(typing, events) { formats(initial) } ?: return false else 1
-            typing.chunked = sameField && typing.mode == null && chunkFrom < typing.points.size && initial.compose &&
-                text.substring(typing.offset(chunkFrom)).all { injector.keysFor(it) != null }
             if (chunkFrom < typing.points.size && !type(text.substring(typing.offset(chunkFrom)))) return false
         }
         if (!took && rest.isNotEmpty() && initial.nativePlainText) took = events.awaitCondition(FIRST_KEY_MS) { fieldState() != before }
@@ -242,7 +240,6 @@ class Input(
         var resent = false
         var jumped: String? = null
         var focusMoved = false
-        var chunked = false
 
         init {
             val current = before.second
@@ -331,29 +328,6 @@ class Input(
         }
 
         fun matches(typed: String): Boolean = expected().joinToString("") { points[it] }.equals(typed, ignoreCase = true)
-
-        fun jumbled(typed: String): Boolean {
-            if (matches(typed)) return false
-            val want = expected().map { points[it].lowercase() }
-            val got = ArrayList<String>()
-            var at = 0
-            while (at < typed.length) { val next = typed.offsetByCodePoints(at, 1); got += typed.substring(at, next).lowercase(); at = next }
-            if (got.isEmpty()) return false
-            var head = 0
-            while (head < got.size && head < want.size && got[head] == want[head]) head++
-            var tail = 0
-            while (tail < got.size - head && tail < want.size - head && got[got.size - 1 - tail] == want[want.size - 1 - tail]) tail++
-            val missed = want.subList(head, want.size - tail)
-            val shown = got.subList(head, got.size - tail)
-            return when (got.size) {
-                want.size - 1 -> missed.size == 1 && shown.isEmpty()
-                want.size -> missed.size >= 2 && (
-                    missed.drop(1) + missed.first() == shown || listOf(missed.last()) + missed.dropLast(1) == shown)
-                else -> false
-            }
-        }
-
-        fun lost(typed: String): Boolean = if (chunked) jumbled(typed) else lostKeys(typed)
     }
 
     private fun typeAcknowledged(typing: Typing, from: Int, events: Events, stopOnFocusMove: Boolean): Boolean {
@@ -571,7 +545,7 @@ class Input(
     }
 
     private fun verifyTyped(typing: Typing, events: Events) {
-        if (typing.mode != "acknowledged" && !typing.chunked || typing.focusMoved) return
+        if (typing.mode != "acknowledged" || typing.focusMoved) return
         fun typedNow(): String? {
             val (id, value) = fieldState() ?: return null
             return if (id == typing.identity) typing.typedPart(value) else null
@@ -591,7 +565,7 @@ class Input(
         fun verdict(): String? {
             var t = settled(stableExit = true) ?: return null
             repeat(VERDICT_ROUNDS) {
-                if (!typing.lost(t)) return null
+                if (!typing.lostKeys(t)) return null
                 val seen = t
                 if (!awaitField(typing.ackMs, events) { typedNow() != seen }) return seen
                 t = settled(stableExit = true) ?: return null
@@ -614,11 +588,8 @@ class Input(
         var moved = false
         var stalled = false
         var retyped = false
-        var late = false
         if (placed) {
-            val was = typing.mode
             typing.mode = "repaired"
-            var deleted = false
             var budget = typed.length - at
             while (budget-- > 0) {
                 val t = now ?: break
@@ -627,7 +598,7 @@ class Input(
                     RepairDel.FOCUS_LEFT -> lostFocus = true
                     RepairDel.MOVED -> moved = true
                     RepairDel.STALLED -> stalled = true
-                    RepairDel.SHOWN -> deleted = true
+                    RepairDel.SHOWN -> {}
                 }
                 if (lostFocus || moved || stalled) break
                 now = typedNow()
@@ -644,15 +615,9 @@ class Input(
                         for (i in from until typing.points.size) typing.rejected[i] = false
                         typeAcknowledged(typing, from, events, stopOnFocusMove = true)
                         lostFocus = typing.focusMoved
-                        if (typing.chunked && !deleted && (from until typing.points.size).none { typing.acked[it] }) typing.mode = was
                     }
                     if (!lostFocus) now = settled(stableExit = false)
                     if (typing.jumped != null) now = typing.jumped
-                    else if (typing.chunked && !lostFocus) {
-                        val shown = now
-                        late = awaitField(typing.ackMs, events) { typedNow() != shown }
-                        if (late) now = typedNow()
-                    }
                     retyped = true
                 }
             }
@@ -663,12 +628,11 @@ class Input(
                 "\"${typing.prefix + typed + typing.suffix}\", expected \"$expected\""
         }
         val end = now
-        check(end != null && !typing.short(end) && !(typing.chunked && typing.jumbled(end)) && typing.jumped == null && !stalled && !late) {
+        check(end != null && !typing.short(end) && typing.jumped == null && !stalled) {
             val holds = end?.let { typing.prefix + it + typing.suffix }
                 ?: focused()?.let { if (it.showingHint) "" else it.text?.toString() }.orEmpty()
             "typing lost keys: the field holds \"$holds\", expected \"$expected\"" +
                 when {
-                    late -> " (the text changed again after the keys were typed again: keys that were only late may now be in twice)"
                     typing.jumped != null -> " (a key typed again to repair it made the field show more than that key: the repair stopped there)"
                     stalled -> " (a DEL to repair it did not show within the wait: the repair stopped there)"
                     moved -> " (the field's text changed while the keys after the first missing one were deleted, so nothing was typed again)"

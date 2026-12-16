@@ -59,7 +59,6 @@ interface Field {
     val editable: Boolean
     val showingHint: Boolean
     val nativePlainText: Boolean get() = false
-    val compose: Boolean get() = false
     val inputType: Int get() = 0
     val maxLength: Int get() = -1
     val text: CharSequence?
