@@ -265,6 +265,18 @@ class AndroidNode(private val n: AccessibilityNodeInfo, private val prefetchChil
     override fun refresh(): Boolean = try { n.refresh() } catch (_: Throwable) { false }
 }
 
+fun composeHosted(f: Field): Boolean {
+    var p = (f.identity as? AccessibilityNodeInfo)?.parent
+    var depth = 0
+    while (p != null && depth++ < 64) {
+        val cls = p.className?.toString().orEmpty()
+        if (cls.contains("WebView")) return false
+        if (cls.startsWith("androidx.compose.ui.platform.")) return true
+        p = p.parent
+    }
+    return false
+}
+
 class AndroidField(private val n: AccessibilityNodeInfo) : Field {
     override val identity: Any get() = n
     override val editable: Boolean get() = n.isEditable
