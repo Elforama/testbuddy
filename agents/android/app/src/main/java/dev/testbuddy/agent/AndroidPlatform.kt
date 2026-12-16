@@ -270,6 +270,17 @@ class AndroidField(private val n: AccessibilityNodeInfo) : Field {
     override val editable: Boolean get() = n.isEditable
     override val showingHint: Boolean get() = n.isShowingHintText
     override val nativePlainText: Boolean get() = n.className?.toString() == "android.widget.EditText" && !n.isPassword
+    override val compose: Boolean get() {
+        var p = n.parent
+        var depth = 0
+        while (p != null && depth++ < MAX_HOST_DEPTH) {
+            val cls = p.className?.toString().orEmpty()
+            if (cls.contains("WebView")) return false
+            if (cls.startsWith("androidx.compose.ui.platform.")) return true
+            p = p.parent
+        }
+        return false
+    }
     override val inputType: Int get() = n.inputType
     override val maxLength: Int get() = n.maxTextLength
     override val text: CharSequence? get() = n.text
@@ -301,6 +312,10 @@ class AndroidField(private val n: AccessibilityNodeInfo) : Field {
         sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
         sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+    }
+
+    private companion object {
+        const val MAX_HOST_DEPTH = 64
     }
 }
 
