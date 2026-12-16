@@ -270,6 +270,42 @@ class AndroidField(private val n: AccessibilityNodeInfo) : Field {
     override val editable: Boolean get() = n.isEditable
     override val showingHint: Boolean get() = n.isShowingHintText
     override val nativePlainText: Boolean get() = n.className?.toString() == "android.widget.EditText" && !n.isPassword
+    override val compose: Boolean get() = false
+    override val inputType: Int get() = n.inputType
+    override val editable: Boolean get() = n.isEditable
+    override val longClickable: Boolean get() = n.isLongClickable
+    override val focusable: Boolean get() = n.isFocusable
+    override val showingHint: Boolean get() = n.isShowingHintText
+    override val visibleToUser: Boolean get() = n.isVisibleToUser
+    override val canScrollForward: Boolean get() = n.actionList.any {
+        it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ||
+            it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id ||
+            it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
+    }
+    override val canScrollBackward: Boolean get() = n.actionList.any {
+        it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ||
+            it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id ||
+            it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id
+    }
+    override val collection: IntArray? get() = n.collectionInfo?.let { intArrayOf(it.rowCount, it.columnCount) }
+    override val collectionItem: IntArray? get() = n.collectionItemInfo?.let { intArrayOf(it.rowIndex, it.columnIndex) }
+    override val drawingOrder: Int get() = n.drawingOrder
+    override val childCount: Int get() = n.childCount
+    override fun child(i: Int): UiNode? {
+        val child = if (prefetchChildren && Build.VERSION.SDK_INT >= 33) {
+            n.getChild(i, AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID or
+                AccessibilityNodeInfo.FLAG_PREFETCH_UNINTERRUPTIBLE)
+        } else n.getChild(i)
+        return child?.let { AndroidNode(it, prefetchChildren) }
+    }
+    override fun refresh(): Boolean = try { n.refresh() } catch (_: Throwable) { false }
+}
+
+class AndroidField(private val n: AccessibilityNodeInfo) : Field {
+    override val identity: Any get() = n
+    override val editable: Boolean get() = n.isEditable
+    override val showingHint: Boolean get() = n.isShowingHintText
+    override val nativePlainText: Boolean get() = n.className?.toString() == "android.widget.EditText" && !n.isPassword
     override val compose: Boolean get() {
         var p = n.parent
         var depth = 0
@@ -312,10 +348,6 @@ class AndroidField(private val n: AccessibilityNodeInfo) : Field {
         sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
         sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
-    }
-
-    private companion object {
-        const val MAX_HOST_DEPTH = 64
     }
 }
 
