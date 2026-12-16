@@ -1,0 +1,49 @@
+{
+  "branch": "claude/project-thread-psb954",
+  "commit": "947b496583a1535333ef2a05278b3c167bc6b3d1",
+  "date": "2026-12-16T20:21:04Z",
+  "event": "pull_request",
+  "flows": {
+    "bench/flows/device/controls-gestures.yaml": {
+      "name": "Controls: reaction gesture and numeric placeholder",
+      "passed": true,
+      "seconds": 32.11
+    },
+    "bench/flows/device/navigation-deep-link.yaml": {
+      "name": "Open a deep link with its navigation stack",
+      "passed": true,
+      "seconds": 11.88
+    },
+    "bench/flows/scenarios/animations.yaml": {
+      "name": "Scenario animations",
+      "passed": true,
+      "seconds": 117.42
+    },
+    "bench/flows/scenarios/keyboard.yaml": {
+      "name": "Scenario keyboard",
+      "passed": true,
+      "seconds": 37.9
+    },
+    "bench/flows/scenarios/navigation.yaml": {
+      "name": "Scenario navigation and back stack",
+      "passed": true,
+      "seconds": 40.86
+    },
+    "bench/flows/scenarios/permissions.yaml": {
+      "name": "Scenario permissions",
+      "passed": true,
+      "seconds": 41.76
+    },
+    "bench/flows/scripting.yaml": {
+      "name": "Scripting",
+      "passed": true,
+      "seconds": 23.26
+    }
+  },
+  "platform": "ios",
+  "run_attempt": "2",
+  "run_id": "49887124235",
+  "runner": "Linux X64 ubuntu26 20261214.36.1",
+  "total_seconds": 305.18,
+  "url": "https://github.com/Elforama/testbuddy/actions/runs/49887124235"
+}
