@@ -34,7 +34,7 @@ object Main {
         val tree = Tree(AndroidNodes(ua))
         tree.openedWindow = { events.openedWindow }
         val device = AndroidDevice(ua)
-        val input = Input(AndroidInjector(ua), clock, { EditorSettings.read(device, it) }) { tree.focusedInput() }
+        val input = Input(AndroidInjector(ua), clock, { EditorSettings.read(device, it) }, ::composeHosted) { tree.focusedInput() }
         val background = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "tb-location").apply { isDaemon = true } }
         val ops = Ops(device, tree, input, events, clock) { background.execute(it) }
         val server = Server(ops, events)
