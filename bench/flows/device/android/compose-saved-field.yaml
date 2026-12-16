@@ -1,0 +1,16 @@
+appId: ${BENCH || 'dev.testbuddy.bench'}
+name: Every key arrives in a Compose field that saves its text late
+tags: [scenarios]
+---
+# Issue #598: keys typed faster than the field's view model saved them landed on an older
+# text when the saved value came back ("QA Test Biz" became "Q ").
+- runFlow: {file: ../../scenarios/steps/open.yaml, env: {SCENARIO: native}}
+- tapOn: {id: tk_compose}
+- assertVisible: {id: tk_title}
+- tapOn: {id: tk_saved}
+- inputText: "QA Test Biz"
+- assertVisible: {id: tk_saved_echo, text: "Saved: QA Test Biz"}
+- assertVisible: {id: tk_saved, text: "QA Test Biz"}
+- eraseText: 20
+- inputText: "QA Happy Path 1797457203882"
+- assertVisible: {id: tk_saved_echo, text: "Saved: QA Happy Path 1797457203882"}

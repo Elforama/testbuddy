@@ -1,6 +1,7 @@
 package dev.testbuddy.agent
 
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,7 +10,7 @@ import org.junit.Test
 class Issue595Test {
     private val clock = FakeClock(10_000)
     private val injector = FakeInjector(density = 2f)
-    private val field = FakeField(nativePlainText = true, selectionStart = 0, selectionEnd = 0)
+    private val field = FakeField(nativePlainText = true, selectionStart = 0, selectionEnd = 0, packageName = "com.app")
     private val input = Input(injector, clock, compose = { it === field }) { field }
     private val events = Events(FakeProbe(), clock)
     private val typed = ArrayList<Char>()
@@ -27,7 +28,7 @@ class Issue595Test {
         field.selectionEnd = at + text.length
     }
 
-    private fun composeField(race: (Char, Int) -> String?) {
+    private fun composeField(live: Boolean = false, race: (Char, Int) -> String?) {
         injector.onKey = { k ->
             if (k.action == KeyEvent.ACTION_DOWN) {
                 if (k.code == KeyEvent.KEYCODE_DEL) {
@@ -44,6 +45,7 @@ class Issue595Test {
                         race(ch, typed.size)?.let(::put)
                     }
                 }
+                if (live) events.onEvent(UiEvent(AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED, "com.app", null))
             }
         }
     }
@@ -51,9 +53,9 @@ class Issue595Test {
     private fun dels() = injector.keys.count { it.event.code == KeyEvent.KEYCODE_DEL && it.event.action == KeyEvent.ACTION_DOWN }
 
     @Test
-    fun testIssue595AComposeFieldThatLostAKeyTypedInChunksIsRepaired() {
+    fun testIssue595AComposeFieldThatLostAKeyIsRepaired() {
         val text = "a".repeat(51)
-        composeField { ch, n -> if (n == 30) null else ch.toString() }
+        composeField(live = true) { ch, n -> if (n == 30) null else ch.toString() }
         assertTrue(input.typeChecked(text, events)!!)
         clock.advance(1_000)
         assertEquals(text, field.value)
@@ -62,7 +64,7 @@ class Issue595Test {
     }
 
     @Test
-    fun testIssue595AComposeFieldThatMovedAKeyTypedInChunksIsRepaired() {
+    fun testIssue595AComposeFieldThatMovedAKeyIsRepaired() {
         var held: Char? = null
         composeField { ch, n ->
             when {
@@ -93,8 +95,8 @@ class Issue595Test {
         composeField { ch, _ -> ch.toString() }
         assertTrue(input.typeChecked("my closed shop", events)!!)
         assertEquals("my closed shop", field.value)
-        assertNull(input.lastTyping)
-        assertEquals(10_000L, clock.now)
+        assertEquals("paced", input.lastTyping)
+        assertTrue(clock.now - 10_000L < 14 * 2 * Input.STABLE_MS)
         assertEquals(14, injector.keys.count { it.event.action == KeyEvent.ACTION_DOWN })
     }
 
@@ -105,7 +107,7 @@ class Issue595Test {
         clock.advance(1_000)
         assertEquals("", field.value)
         assertEquals(6, injector.keys.count { it.event.action == KeyEvent.ACTION_DOWN })
-        assertNull(input.lastTyping)
+        assertEquals("paced", input.lastTyping)
     }
 
     @Test
@@ -121,7 +123,7 @@ class Issue595Test {
     fun testIssue595AComposeFieldThatFiltersSeveralKeysIsNotTypedAgain() {
         composeField { ch, _ -> if (ch == 'x') null else ch.toString() }
         assertTrue(input.typeChecked("axbxcx", events)!!)
-        assertTrue(clock.now - 10_000L < Input.ACK_MS)
+        assertTrue(clock.now - 10_000L < 4 * (Input.ACK_MS + Input.FIRST_KEY_MS))
         assertEquals("abc", field.value)
         assertEquals(6, injector.keys.count { it.event.action == KeyEvent.ACTION_DOWN })
     }
@@ -148,6 +150,6 @@ class Issue595Test {
         clock.advance(1_000)
         assertEquals("abc-def", field.value)
         assertEquals(0, dels())
-        assertNull(input.lastTyping)
+        assertEquals("paced", input.lastTyping)
     }
 }

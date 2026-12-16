@@ -151,23 +151,33 @@ field ends with a subsequence of the text. So:
   #299 looked for a positive signal and found none that a filter or a field behind does not
   also give).
 - Except in a Compose field (a field under an `androidx.compose.ui.platform` host view, and no
-  WebView between them; issue #595). A Compose app handles each key on its UI thread before
-  the waited-for injection returns, but on a loaded emulator it can apply a key to a value a
-  frame old: a key is lost ("aaa…a", 51 typed, 50 shown) or lands out of place ("My Closed
-  Shop" became "My Closd Shope"), and the request passed. Its text after keys in chunks is
-  judged on that one shape only: the text typed with exactly one key missing, or exactly one key
-  moved elsewhere. Anything else gets no verdict, as before: a text cleared or cut back by the
-  app (a code field that clears itself, a chip input, a send on a key), more than one key
-  missing (a filter), a character nobody typed (the app's own formatting). A loss is acted on
-  only when final, as below, and repaired as below: deleted back to the first key out of place
-  and typed again one key at a time ("repaired"). A key typed again that the field does not take
-  (a text the app caps, a filter of one key) counts as rejected and the request passes; when no
-  key needed deleting and none typed again showed, the reply names no repair. A field only
-  behind by more than the cap (an app that updates its text off the UI thread) looks the same
-  as one key lost: the text is read once more for a cap after the repair, and a change then
-  (the late key arriving after its copy) fails the request instead of passing with a key twice.
-  A key later than that (over two caps behind) still goes in twice: a known limit. A text with a
-  character that has no key is set in one step, not typed in chunks, and gets no verdict.
+  WebView between them; issues #595 and #598): its rest always goes one key at a time
+  ("paced"), never in chunks. A Compose app often keeps the field's text in a state that its
+  view model sets later (a `remember(value)` keyed on the saved value, a value that goes
+  through a reducer on another thread): under load the saved value comes back after newer
+  keys, the field shows that older text again for a while, and a key that lands then is
+  applied to it. In chunks the field ended with most of the text gone ("QA Test Biz" became
+  "Q " or "QA Tet"), and #595's repair of one lost key could not mend it. So each key goes in
+  once the field shows the key before, holds that text for a quiet window (two frames to start),
+  and does not show an older text of this typing again: a field back on an older text is
+  waited for (up to the cap plus a second) until it comes back to the newest one, and the
+  quiet window grows to the delay seen between a text and its late return plus two frames, up
+  to the cap. The field keeps its caret where it was on the older text, so the caret is put
+  back after the typed text before the next key (keys after it went in in the middle: "Q Test
+  BizA"). Maestro gets by with a fixed 75 ms after each key and no read-back; here a field that
+  saves at once costs about the quiet window a key. A key whose result is not the text before
+  plus that key (an app that inserts, clears or formats) is followed by a quiet window of the
+  cap. A key that landed on an older text (the field shows an older text plus that key), or a
+  key that showed nothing and then came with a later one (it was only late), makes the text
+  judged at the end: it must be the text typed, leaving out keys the field rejected, or it is
+  repaired (deleted back to the first key out of place and typed again one key at a time, each
+  DEL after the same wait) and then must match, or the request fails with `typing lost keys`.
+  Once a field was seen back on an older text, a key that showed nothing counts as lost, not
+  rejected (a key handled while the older text showed can vanish when the newer one comes
+  back), and the text is read for a quiet window of the cap after the last key and judged the
+  same way. Without either the end text gets no verdict, as for any field, so an app that
+  clears or cuts its text (a code field, a chip input) passes. A key the field drops for good, with no
+  event, counts as rejected (a filter), as elsewhere.
 - At the end of keys typed one at a time, the field's text is read until its last key shows,
   something that is not part of the text shows, or the text has stayed the same for two
   frames, up to the cap. Keys are taken as lost when the text has keys missing, its last key

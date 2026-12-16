@@ -84,6 +84,8 @@ func typingDesc(how string) string {
 		return " (the field rewrites what is typed: keys went in one at a time, each once the field showed the one before)"
 	case "repaired":
 		return " (the field lost keys: they were typed again, one at a time, from the first one missing)"
+	case "paced":
+		return " (a Compose field: keys went in one at a time, each once the field showed the one before and its text held still)"
 	}
 	return ""
 }
