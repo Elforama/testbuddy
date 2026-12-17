@@ -156,12 +156,13 @@ func TestConnectStartWithoutPushAndWithNoopService(t *testing.T) {
 	start := shells[0]
 	for _, want := range []string{
 		killAgent + removeLeftLocation,
-		"if [ -f " + remoteAPK() + " ]; then echo " + remoteAPK() + "; inst=$(pm path ",
+		"if [ -f " + remoteAPK() + " ]; then echo " + remoteAPK() + "; fresh=; inst=$(pm path ",
 		"inst=$(pm path " + agentPackage + " 2>/dev/null | sed 's/^package://'); ",
-		`if [ -z "$inst" ] || ! cmp -s "$inst" ` + remoteAPK() + `; then `,
+		`if [ -z "$inst" ] || ! cmp -s "$inst" ` + remoteAPK() + `; then fresh=1; `,
 		`res=$(pm install -r -t ` + remoteAPK() + ` 2>&1); `,
 		"settings put secure enabled_accessibility_services " + noopService + " ;;",
-		"settings put secure accessibility_enabled 1; CLASSPATH=" + remoteAPK(),
+		"settings put secure accessibility_enabled 1; if [ -n \"$fresh\" ]; then ",
+		"done; fi; CLASSPATH=" + remoteAPK(),
 	} {
 		if !strings.Contains(start, want) {
 			t.Errorf("start command lacks %q:\n%s", want, start)
