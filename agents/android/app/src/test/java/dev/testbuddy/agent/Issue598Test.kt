@@ -136,6 +136,25 @@ class Issue598Test {
     }
 
     @Test
+    fun testIssue598AKeyAnsweredWithAnUnseenTextMissingKeysIsRepaired() {
+        var keys = 0
+        injector.onKey = { k ->
+            if (k.action == KeyEvent.ACTION_DOWN) {
+                keys++
+                clock.advance(4)
+                val at = field.selectionStart
+                when {
+                    keys == 11 -> type("qa testbi", 9)
+                    k.code == KeyEvent.KEYCODE_DEL -> if (at > 0) type(field.value.removeRange(at - 1, at), at - 1)
+                    else -> char(k)?.let { type(field.value.substring(0, at) + it + field.value.substring(at), at + 1) }
+                }
+            }
+        }
+        typesWhole("qa test biz")
+        assertEquals("repaired", input.lastTyping)
+    }
+
+    @Test
     fun testIssue598AComposeFieldThatSavesAtOnceStaysFast() {
         savedLate({ 0 }, keyMs = 0)
         val start = clock.now

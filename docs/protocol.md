@@ -184,7 +184,11 @@ field ends with a subsequence of the text. So:
   "QA TestBiz", and the step passed). A key that shows on the second try was lost; it stays
   marked as missed, so a late copy of it still makes the end text judged and repaired. A key
   that shows on neither try counts as rejected (a filter), and the same character is not sent
-  twice again in that typing, so a filter costs one more key per character it drops.
+  twice again in that typing, so a filter costs one more key per character it drops. A key
+  answered with a text this typing never showed, that is the text typed so far with
+  characters missing (not empty, in order), also makes the end text judged: on that emulator
+  a save landed between reads, the field went from "QA Test Bi" to "QA TestBi" when "z" went
+  in, and as that text was never seen before it did not count as an older one.
 - At the end of keys typed one at a time, the field's text is read until its last key shows,
   something that is not part of the text shows, or the text has stayed the same for two
   frames, up to the cap. Keys are taken as lost when the text has keys missing, its last key

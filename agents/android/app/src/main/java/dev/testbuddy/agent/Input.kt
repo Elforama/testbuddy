@@ -387,6 +387,18 @@ class Input(
             return missing(typed).any { acked[it] }
         }
 
+        fun dropped(part: String, i: Int): Boolean {
+            val want = expectedUpTo(i).lowercase()
+            if (part.isEmpty() || part.length >= want.length) return false
+            var at = 0
+            for (c in part.lowercase()) {
+                at = want.indexOf(c, at)
+                if (at < 0) return false
+                at++
+            }
+            return true
+        }
+
         fun matches(typed: String): Boolean = expected().joinToString("") { points[it] }.equals(typed, ignoreCase = true)
     }
 
@@ -431,7 +443,9 @@ class Input(
                 val key = typing.points[i]
                 if (was == null || part == null || !part.equals(was + key, ignoreCase = true)) {
                     if (was != null && part != null) {
-                        if (typing.landedOnOld(was, part, key) || typing.misplaced(was, part, key)) typing.suspect = true
+                        if (typing.landedOnOld(was, part, key) || typing.misplaced(was, part, key) || typing.dropped(part, i)) {
+                            typing.suspect = true
+                        }
                         if (part.length > was.length + key.length && part.startsWith(was, ignoreCase = true)) {
                             val extra = part.substring(was.length).lowercase()
                             for (j in 0 until i) if (typing.missed[j] && extra.contains(typing.points[j].lowercase())) {
