@@ -378,6 +378,11 @@ The Jetpack Compose screen also has a multi-line field `tk_notes` (`singleLine =
 placeholder "Notes") under `tk_echo`, with `tk_notes_lines` "Notes lines: N" counting its
 lines: Enter there types a new line (issue #32,
 [device/android/compose-multiline.yaml](flows/device/android/compose-multiline.yaml)).
+Under it, a single-line field `tk_saved` (placeholder "Saved field") keeps its text the way
+many apps do: in a state keyed on a saved value that a view model sets 150 ms after each
+change, on another thread; `tk_saved_echo` "Saved: …" shows the saved value. Keys typed faster
+than it saves land on an older text when the saved value comes back (issue #598,
+[device/android/compose-saved-field.yaml](flows/device/android/compose-saved-field.yaml)).
 
 Android's Native screen also has `tk_interop` "Compose interop", for an Android-only device
 flow: Android Views inside Compose. Under `tk_title` "Compose interop", `tk_interop_status`

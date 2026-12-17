@@ -219,6 +219,7 @@ func TestDeviceCheckedTypingReportsLostKeysAndHowKeysWentIn(t *testing.T) {
 	for how, want := range map[string]string{
 		"acknowledged": "keys went in one at a time",
 		"repaired":     "the field lost keys: they were typed again",
+		"paced":        "a Compose field: keys went in one at a time",
 	} {
 		var buf bytes.Buffer
 		o := quick

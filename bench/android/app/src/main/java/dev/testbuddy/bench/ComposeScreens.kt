@@ -42,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private val Accent = Color(0xFF3D5AFE)
 
@@ -132,9 +136,19 @@ class LongListActivity : ComponentActivity() {
 }
 
 class ToolkitComposeActivity : ComponentActivity() {
+    private val saved = MutableStateFlow("")
+    private val saver = Executors.newSingleThreadScheduledExecutor()
+
+    override fun onDestroy() {
+        saver.shutdownNow()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            val savedText by saved.collectAsState()
+            var savedField by remember(savedText) { mutableStateOf(savedText) }
             var taps by remember { mutableIntStateOf(0) }
             var on by remember { mutableStateOf(false) }
             var typed by remember { mutableStateOf("") }
@@ -166,6 +180,17 @@ class ToolkitComposeActivity : ComponentActivity() {
                 )
                 Text("Notes lines: ${if (notes.isEmpty()) 0 else notes.split('\n').size}", fontSize = 16.sp,
                     modifier = Modifier.padding(vertical = 8.dp).testTag("tk_notes_lines"))
+                OutlinedTextField(
+                    value = savedField,
+                    onValueChange = { v ->
+                        savedField = v
+                        saver.schedule({ saved.value = v }, 150, TimeUnit.MILLISECONDS)
+                    },
+                    placeholder = { Text("Saved field") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("tk_saved"),
+                )
+                Text("Saved: $savedText", fontSize = 16.sp, modifier = Modifier.padding(vertical = 8.dp).testTag("tk_saved_echo"))
                 LazyColumn(Modifier.fillMaxSize().testTag("tk_list")) {
                     items((1..30).toList()) { n ->
                         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {

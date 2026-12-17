@@ -176,7 +176,7 @@ class Input(
         val before = fieldState(initial) ?: return null
         val blankNativeField = initial.nativePlainText && before.second.isEmpty() &&
             initial.selectionStart == 0 && initial.selectionEnd == 0
-        val typing = Typing(text, before, initial, if (ci) ACK_CI_MS else ACK_MS)
+        val typing = Typing(text, before, initial, if (ci) ACK_CI_MS else ACK_MS, clock.uptimeMillis())
         val end = text.offsetByCodePoints(0, 1)
         val first = text.substring(0, end)
         var seen: Pair<Any, String>? = before
@@ -203,13 +203,21 @@ class Input(
         val rest = text.substring(end)
         val sameField = took && initial.nativePlainText && seen?.first == before.first
         val rewrites = sameField && seen?.second != typing.literal(first)
-        if (rewrites) {
+        typing.paced = sameField && compose(initial)
+        typing.rewrites = rewrites
+        if (typing.paced) seen?.let { typing.shown(it.second, clock.uptimeMillis()) }
+        if (rewrites || typing.paced) {
             typing.mode = "acknowledged"
             if (!typeAcknowledged(typing, 1, events, stopOnFocusMove = false)) return false
+            if (typing.paced) {
+                steady(typing, events, if (typing.roundTrip) typing.ackMs.toLong() else null)
+                if (typing.roundTrip && !rewrites) {
+                    for (i in typing.points.indices) if (typing.missed[i]) typing.rejected[i] = false
+                    typing.suspect = true
+                }
+            }
         } else {
             val chunkFrom = if (sameField && !typing.cased(0)) probe(typing, events) { formats(initial) } ?: return false else 1
-            typing.chunked = sameField && typing.mode == null && chunkFrom < typing.points.size && compose(initial) &&
-                text.substring(typing.offset(chunkFrom)).all { injector.keysFor(it) != null }
             if (chunkFrom < typing.points.size && !type(text.substring(typing.offset(chunkFrom)))) return false
         }
         if (!took && rest.isNotEmpty() && initial.nativePlainText) took = events.awaitCondition(FIRST_KEY_MS) { fieldState() != before }
@@ -220,14 +228,18 @@ class Input(
         }
         if (blankNativeField) removeDuplicatePrefix(before.first, text)
         if (initial.nativePlainText) verifyTyped(typing, events)
-        lastTyping = if (typing.resent && typing.mode == "acknowledged") "repaired" else typing.mode
+        lastTyping = when {
+            typing.resent && typing.mode == "acknowledged" -> "repaired"
+            typing.paced && !rewrites && typing.mode == "acknowledged" -> "paced"
+            else -> typing.mode
+        }
         return true
     }
 
     var lastTyping: String? = null
         private set
 
-    private class Typing(val text: String, before: Pair<Any, String>, field: Field, val ackMs: Int) {
+    private class Typing(val text: String, before: Pair<Any, String>, field: Field, val ackMs: Int, startedAt: Long) {
         val identity = before.first
         val pkg: String? = field.packageName?.toString()
         val maxLength: Int = field.maxLength
@@ -239,11 +251,55 @@ class Input(
         }
         val rejected = BooleanArray(points.size)
         val acked = BooleanArray(points.size)
+        val missed = BooleanArray(points.size)
         var mode: String? = null
         var resent = false
         var jumped: String? = null
         var focusMoved = false
-        var chunked = false
+        var paced = false
+        var rewrites = false
+        var suspect = false
+        var roundTrip = false
+        val filtered = mutableSetOf<String>()
+        var quietMs = STABLE_MS
+        private val shownAt = HashMap<String, Long>()
+        var latest: String = before.second
+            private set
+        var latestAt: Long = startedAt
+            private set
+
+        fun shown(value: String, at: Long) {
+            if (value == latest) return
+            shownAt.putIfAbsent(value, at)
+            latest = value
+            latestAt = at
+        }
+
+        private var revertedTo: String? = null
+
+        fun misplaced(was: String, now: String, key: String): Boolean {
+            if (now.length != was.length + key.length) return false
+            return (0 until was.length).any { at ->
+                now.regionMatches(at, key, 0, key.length, ignoreCase = true) &&
+                    (now.substring(0, at) + now.substring(at + key.length)).equals(was, ignoreCase = true)
+            }
+        }
+
+        fun landedOnOld(was: String, now: String, key: String): Boolean =
+            shownAt.keys.any { v -> typedPart(v)?.let { it != was && now.equals(it + key, ignoreCase = true) } == true }
+
+        fun lost(typed: String): Boolean = if (paced && !rewrites) suspect && !matches(typed) else lostKeys(typed)
+
+        fun reverted(value: String, at: Long): Boolean {
+            val first = shownAt[value]
+            if (value == latest || first == null) { revertedTo = null; return false }
+            roundTrip = true
+            if (value != revertedTo) {
+                revertedTo = value
+                quietMs = (at - first + STABLE_MS).coerceIn(quietMs, maxOf(quietMs, ackMs.toLong()))
+            }
+            return true
+        }
 
         init {
             val current = before.second
@@ -331,34 +387,24 @@ class Input(
             return missing(typed).any { acked[it] }
         }
 
-        fun matches(typed: String): Boolean = expected().joinToString("") { points[it] }.equals(typed, ignoreCase = true)
-
-        fun jumbled(typed: String): Boolean {
-            if (matches(typed)) return false
-            val want = expected().map { points[it].lowercase() }
-            val got = ArrayList<String>()
+        fun dropped(part: String, i: Int): Boolean {
+            val want = expectedUpTo(i).lowercase()
+            if (part.isEmpty() || part.length >= want.length) return false
             var at = 0
-            while (at < typed.length) { val next = typed.offsetByCodePoints(at, 1); got += typed.substring(at, next).lowercase(); at = next }
-            if (got.isEmpty()) return false
-            var head = 0
-            while (head < got.size && head < want.size && got[head] == want[head]) head++
-            var tail = 0
-            while (tail < got.size - head && tail < want.size - head && got[got.size - 1 - tail] == want[want.size - 1 - tail]) tail++
-            val missed = want.subList(head, want.size - tail)
-            val shown = got.subList(head, got.size - tail)
-            return when (got.size) {
-                want.size - 1 -> missed.size == 1 && shown.isEmpty()
-                want.size -> missed.size >= 2 && (
-                    missed.drop(1) + missed.first() == shown || listOf(missed.last()) + missed.dropLast(1) == shown)
-                else -> false
+            for (c in part.lowercase()) {
+                at = want.indexOf(c, at)
+                if (at < 0) return false
+                at++
             }
+            return true
         }
 
-        fun lost(typed: String): Boolean = if (chunked) jumbled(typed) else lostKeys(typed)
+        fun matches(typed: String): Boolean = expected().joinToString("") { points[it] }.equals(typed, ignoreCase = true)
     }
 
     private fun typeAcknowledged(typing: Typing, from: Int, events: Events, stopOnFocusMove: Boolean): Boolean {
         for (i in from until typing.points.size) {
+            if (typing.paced) steady(typing, events)
             val prev = fieldState() ?: awaitReadable(typing, i, events)
             if (prev?.first != typing.identity) {
                 typing.focusMoved = true
@@ -372,7 +418,12 @@ class Input(
             if (!type(typing.points[i])) return false
             val wait = awaitKey(prev, clock.uptimeMillis(), typing, events)
             var changed = wait == KeyWait.SHOWN
-            if (wait == KeyWait.REJECTED_LIVE && !stopOnFocusMove && prev?.first == typing.identity && typing.tookKind(i)) {
+            if (!changed) typing.missed[i] = true
+            if (typing.paced && !typing.roundTrip && !changed && prev?.first == typing.identity && typing.tookKind(i) &&
+                typing.points[i].lowercase() !in typing.filtered
+            ) {
+                changed = resendPaced(typing, i, prev, events)
+            } else if (wait == KeyWait.REJECTED_LIVE && !stopOnFocusMove && prev?.first == typing.identity && typing.tookKind(i)) {
                 when (resend(typing, i, prev, events)) {
                     Resend.SHOWN -> changed = true
                     Resend.FULL -> {
@@ -384,6 +435,31 @@ class Input(
             }
             typing.acked[i] = changed
             typing.rejected[i] = !changed
+            if (typing.paced && changed) {
+                val now = fieldState()?.takeIf { it.first == typing.identity }
+                now?.let { typing.shown(it.second, clock.uptimeMillis()) }
+                val was = prev?.let { typing.typedPart(it.second) }
+                val part = now?.let { typing.typedPart(it.second) }
+                val key = typing.points[i]
+                if (was == null || part == null || !part.equals(was + key, ignoreCase = true)) {
+                    if (was != null && part != null) {
+                        if (typing.landedOnOld(was, part, key) || typing.misplaced(was, part, key) || typing.dropped(part, i)) {
+                            typing.suspect = true
+                        }
+                        if (part.length > was.length + key.length && part.startsWith(was, ignoreCase = true)) {
+                            val extra = part.substring(was.length).lowercase()
+                            for (j in 0 until i) if (typing.missed[j] && extra.contains(typing.points[j].lowercase())) {
+                                if (typing.rejected[j]) {
+                                    typing.rejected[j] = false
+                                    typing.acked[j] = true
+                                }
+                                typing.suspect = true
+                            }
+                        }
+                    }
+                    steady(typing, events, typing.ackMs.toLong())
+                }
+            }
             if (stopOnFocusMove && changed) {
                 val was = prev?.let { typing.typedPart(it.second) }
                 val now = fieldState()?.takeIf { it.first == typing.identity }?.let { typing.typedPart(it.second) }
@@ -393,6 +469,31 @@ class Input(
                 }
             }
         }
+        return true
+    }
+
+    private fun resendPaced(typing: Typing, i: Int, prev: Pair<Any, String>, events: Events): Boolean {
+        val key = typing.points[i]
+        steady(typing, events)
+        val before = fieldState()?.takeIf { it.first == typing.identity } ?: return false
+        val was = typing.typedPart(prev.second)
+        val held = typing.typedPart(before.second)
+        if (was == null || held == null) return false
+        if (held.equals(was + key, ignoreCase = true)) return true
+        if (!held.equals(was, ignoreCase = true)) {
+            typing.suspect = true
+            return false
+        }
+        if (!type(key)) return false
+        val shown = awaitKey(before, clock.uptimeMillis(), typing, events) == KeyWait.SHOWN
+        if (!shown) {
+            typing.missed[i] = false
+            typing.filtered += key.lowercase()
+            return false
+        }
+        val now = fieldState()?.takeIf { it.first == typing.identity }?.let { typing.typedPart(it.second) }
+        if (now == null || !now.equals(was + key, ignoreCase = true)) typing.suspect = true
+        typing.resent = true
         return true
     }
 
@@ -525,7 +626,8 @@ class Input(
         var frameFrom = 0L
         var result = KeyWait.REJECTED
         awaitField(typing.ackMs + FIRST_KEY_MS, events) {
-            if (fieldState() != prev) {
+            val now = fieldState()
+            if (now != prev && !(typing.paced && now != null && typing.reverted(now.second, clock.uptimeMillis()))) {
                 result = KeyWait.SHOWN
                 return@awaitField true
             }
@@ -542,6 +644,25 @@ class Input(
             }
         }
         return result
+    }
+
+    private fun steady(typing: Typing, events: Events, quietMs: Long? = null) {
+        var last = fieldState()
+        var since = if (last?.second == typing.latest) typing.latestAt else clock.uptimeMillis()
+        awaitField(typing.ackMs + FIRST_KEY_MS, events) {
+            val now = fieldState()
+            val at = clock.uptimeMillis()
+            if (now != last) { last = now; since = at }
+            if (now == null || now.first != typing.identity) return@awaitField true
+            val quiet = maxOf(quietMs ?: 0, typing.quietMs, if (typing.suspect) typing.ackMs.toLong() else 0L)
+            !typing.reverted(now.second, at) && at - since >= quiet
+        }
+        val f = focused() ?: return
+        val part = fieldState(f)?.takeIf { it.first == typing.identity }?.let { typing.typedPart(it.second) } ?: return
+        val end = typing.prefix.length + part.length
+        if (f.selectionStart == end && f.selectionEnd == end) return
+        if (!f.select(end, end)) return
+        awaitField(typing.ackMs, events) { focused()?.let { it.selectionStart == end && it.selectionEnd == end } ?: true }
     }
 
     private fun awaitReadable(typing: Typing, i: Int, events: Events): Pair<Any, String>? {
@@ -572,7 +693,7 @@ class Input(
     }
 
     private fun verifyTyped(typing: Typing, events: Events) {
-        if (typing.mode != "acknowledged" && !typing.chunked || typing.focusMoved) return
+        if (typing.mode != "acknowledged" || typing.focusMoved) return
         fun typedNow(): String? {
             val (id, value) = fieldState() ?: return null
             return if (id == typing.identity) typing.typedPart(value) else null
@@ -615,23 +736,22 @@ class Input(
         var moved = false
         var stalled = false
         var retyped = false
-        var late = false
         if (placed) {
-            val was = typing.mode
             typing.mode = "repaired"
-            var deleted = false
             var budget = typed.length - at
             while (budget-- > 0) {
+                if (typing.paced) { steady(typing, events); now = typedNow() }
                 val t = now ?: break
                 if (t.length <= at) break
                 when (repairDel(typing.identity, typing.ackMs, events) { typing.typedPart(it) == t }) {
                     RepairDel.FOCUS_LEFT -> lostFocus = true
                     RepairDel.MOVED -> moved = true
                     RepairDel.STALLED -> stalled = true
-                    RepairDel.SHOWN -> deleted = true
+                    RepairDel.SHOWN -> {}
                 }
                 if (lostFocus || moved || stalled) break
                 now = typedNow()
+                if (typing.paced) fieldState()?.let { typing.shown(it.second, clock.uptimeMillis()) }
                 if (now == null && fieldState()?.first != typing.identity) { lostFocus = true; break }
             }
             if (moved || stalled) now = settled(stableExit = false)
@@ -645,15 +765,10 @@ class Input(
                         for (i in from until typing.points.size) typing.rejected[i] = false
                         typeAcknowledged(typing, from, events, stopOnFocusMove = true)
                         lostFocus = typing.focusMoved
-                        if (typing.chunked && !deleted && (from until typing.points.size).none { typing.acked[it] }) typing.mode = was
                     }
+                    if (typing.paced && !lostFocus) steady(typing, events)
                     if (!lostFocus) now = settled(stableExit = false)
                     if (typing.jumped != null) now = typing.jumped
-                    else if (typing.chunked && !lostFocus) {
-                        val shown = now
-                        late = awaitField(typing.ackMs, events) { typedNow() != shown }
-                        if (late) now = typedNow()
-                    }
                     retyped = true
                 }
             }
@@ -664,12 +779,12 @@ class Input(
                 "\"${typing.prefix + typed + typing.suffix}\", expected \"$expected\""
         }
         val end = now
-        check(end != null && !typing.short(end) && !(typing.chunked && typing.jumbled(end)) && typing.jumped == null && !stalled && !late) {
+        if (end != null && end.equals(typing.text, ignoreCase = true)) return
+        check(end != null && !typing.short(end) && !(typing.paced && typing.suspect && !typing.matches(end)) && typing.jumped == null && !stalled) {
             val holds = end?.let { typing.prefix + it + typing.suffix }
                 ?: focused()?.let { if (it.showingHint) "" else it.text?.toString() }.orEmpty()
             "typing lost keys: the field holds \"$holds\", expected \"$expected\"" +
                 when {
-                    late -> " (the text changed again after the keys were typed again: keys that were only late may now be in twice)"
                     typing.jumped != null -> " (a key typed again to repair it made the field show more than that key: the repair stopped there)"
                     stalled -> " (a DEL to repair it did not show within the wait: the repair stopped there)"
                     moved -> " (the field's text changed while the keys after the first missing one were deleted, so nothing was typed again)"
@@ -756,9 +871,50 @@ class Input(
         val f = focused()
         val before = fieldState(f)
         val erasing = if (f != null && f.nativePlainText && before != null) Erasing(before, n, if (ci) ACK_CI_MS else ACK_MS) else null
+        if (erasing != null && f != null && compose(f)) {
+            erasePaced(erasing, events)
+            return
+        }
         cursorToEnd(f, events, if (ci) ACK_CI_MS else ACK_MS)
         injectKeys(List(n) { DEL })
         if (erasing != null) verifyErased(erasing, events)
+    }
+
+    private fun erasePaced(e: Erasing, events: Events) {
+        fun now(): String? = fieldState()?.takeIf { it.first == e.identity }?.second
+        val deadline = clock.uptimeMillis() + (e.count + 4).toLong() * e.ackMs
+        var quiet = STABLE_MS.toLong()
+        fun hold(minMs: Long): String? {
+            var last = now()
+            var since = clock.uptimeMillis()
+            awaitField(SETTLE_CAPS * e.ackMs, events) {
+                val v = now()
+                val at = clock.uptimeMillis()
+                if (v != last) {
+                    if (v != null && last != null && v.length > last!!.length) quiet = ACK_MS.toLong()
+                    last = v
+                    since = at
+                }
+                v == null || at - since >= maxOf(minMs, quiet) || at >= deadline
+            }
+            return last
+        }
+        while (clock.uptimeMillis() < deadline) {
+            val v = hold(quiet) ?: return
+            if (e.done(v)) {
+                val end = hold(e.ackMs.toLong()) ?: return
+                if (e.done(end)) return
+                lastErase = "repaired"
+                continue
+            }
+            if (!v.startsWith(e.expected)) break
+            cursorToEnd(focused(), events, e.ackMs)
+            val prev = fieldState()
+            injectKeys(listOf(DEL))
+            awaitFieldChange(prev, e.ackMs, events)
+        }
+        val end = now()
+        check(end == null || e.done(end)) { "erasing: the field holds \"$end\", expected \"${e.expected}\"" }
     }
 
     var lastErase: String? = null
