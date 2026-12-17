@@ -115,6 +115,27 @@ class Issue598Test {
     }
 
     @Test
+    fun testIssue598ASpaceLostWhileNoSaveShowedLateIsTypedAgain() {
+        savedLate({ 10 }, dropOn = 8)
+        typesWhole("qa test biz")
+        assertEquals("repaired", input.lastTyping)
+    }
+
+    @Test
+    fun testIssue598ALastKeyLostWhileNoSaveShowedLateIsTypedAgain() {
+        savedLate({ 10 }, dropOn = 11)
+        typesWhole("qa test biz")
+        assertEquals("repaired", input.lastTyping)
+    }
+
+    @Test
+    fun testIssue598ALastKeyLostUnderSlowKeysIsTypedAgain() {
+        savedLate({ 150 }, keyMs = 30, dropOn = 11)
+        typesWhole("qa test biz")
+        assertEquals("repaired", input.lastTyping)
+    }
+
+    @Test
     fun testIssue598AComposeFieldThatSavesAtOnceStaysFast() {
         savedLate({ 0 }, keyMs = 0)
         val start = clock.now

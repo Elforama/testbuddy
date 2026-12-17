@@ -176,8 +176,15 @@ field ends with a subsequence of the text. So:
   rejected (a key handled while the older text showed can vanish when the newer one comes
   back), and the text is read for a quiet window of the cap after the last key and judged the
   same way. Without either the end text gets no verdict, as for any field, so an app that
-  clears or cuts its text (a code field, a chip input) passes. A key the field drops for good, with no
-  event, counts as rejected (a filter), as elsewhere.
+  clears or cuts its text (a code field, a chip input) passes. A key that shows nothing, with
+  no event, in a field that took a key of its kind, is not taken as filtered at once: the agent
+  waits for the field to hold still, and if it still holds the text before that key, sends the
+  key once more. On the testbuddy CI emulator a key typed while the field took back its saved
+  text vanished with no event and no older text seen ("QA Test Biz" became "QA Test Bi" and
+  "QA TestBiz", and the step passed). A key that shows on the second try was lost; it stays
+  marked as missed, so a late copy of it still makes the end text judged and repaired. A key
+  that shows on neither try counts as rejected (a filter), and the same character is not sent
+  twice again in that typing, so a filter costs one more key per character it drops.
 - At the end of keys typed one at a time, the field's text is read until its last key shows,
   something that is not part of the text shows, or the text has stayed the same for two
   frames, up to the cap. Keys are taken as lost when the text has keys missing, its last key

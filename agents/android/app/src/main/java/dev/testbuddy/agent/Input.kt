@@ -260,6 +260,7 @@ class Input(
         var rewrites = false
         var suspect = false
         var roundTrip = false
+        val filtered = mutableSetOf<String>()
         var quietMs = STABLE_MS
         private val shownAt = HashMap<String, Long>()
         var latest: String = before.second
@@ -406,7 +407,11 @@ class Input(
             val wait = awaitKey(prev, clock.uptimeMillis(), typing, events)
             var changed = wait == KeyWait.SHOWN
             if (!changed) typing.missed[i] = true
-            if (wait == KeyWait.REJECTED_LIVE && !stopOnFocusMove && prev?.first == typing.identity && typing.tookKind(i)) {
+            if (typing.paced && !typing.roundTrip && !changed && prev?.first == typing.identity && typing.tookKind(i) &&
+                typing.points[i].lowercase() !in typing.filtered
+            ) {
+                changed = resendPaced(typing, i, prev, events)
+            } else if (wait == KeyWait.REJECTED_LIVE && !stopOnFocusMove && prev?.first == typing.identity && typing.tookKind(i)) {
                 when (resend(typing, i, prev, events)) {
                     Resend.SHOWN -> changed = true
                     Resend.FULL -> {
@@ -450,6 +455,31 @@ class Input(
                 }
             }
         }
+        return true
+    }
+
+    private fun resendPaced(typing: Typing, i: Int, prev: Pair<Any, String>, events: Events): Boolean {
+        val key = typing.points[i]
+        steady(typing, events)
+        val before = fieldState()?.takeIf { it.first == typing.identity } ?: return false
+        val was = typing.typedPart(prev.second)
+        val held = typing.typedPart(before.second)
+        if (was == null || held == null) return false
+        if (held.equals(was + key, ignoreCase = true)) return true
+        if (!held.equals(was, ignoreCase = true)) {
+            typing.suspect = true
+            return false
+        }
+        if (!type(key)) return false
+        val shown = awaitKey(before, clock.uptimeMillis(), typing, events) == KeyWait.SHOWN
+        if (!shown) {
+            typing.missed[i] = false
+            typing.filtered += key.lowercase()
+            return false
+        }
+        val now = fieldState()?.takeIf { it.first == typing.identity }?.let { typing.typedPart(it.second) }
+        if (now == null || !now.equals(was + key, ignoreCase = true)) typing.suspect = true
+        typing.resent = true
         return true
     }
 

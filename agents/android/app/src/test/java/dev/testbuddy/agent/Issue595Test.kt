@@ -77,7 +77,7 @@ class Issue595Test {
         clock.advance(1_000)
         assertEquals("my closed shop", field.value)
         assertEquals("repaired", input.lastTyping)
-        assertEquals(7, dels())
+        assertEquals(1, dels())
     }
 
     @Test
@@ -120,12 +120,12 @@ class Issue595Test {
     }
 
     @Test
-    fun testIssue595AComposeFieldThatFiltersSeveralKeysIsNotTypedAgain() {
+    fun testIssue595AComposeFieldThatFiltersSeveralKeysTypesTheFilteredKeyAgainOnlyOnce() {
         composeField { ch, _ -> if (ch == 'x') null else ch.toString() }
         assertTrue(input.typeChecked("axbxcx", events)!!)
-        assertTrue(clock.now - 10_000L < 4 * (Input.ACK_MS + Input.FIRST_KEY_MS))
+        assertTrue("took ${clock.now - 10_000L} ms", clock.now - 10_000L < 5 * (Input.ACK_MS + Input.FIRST_KEY_MS))
         assertEquals("abc", field.value)
-        assertEquals(6, injector.keys.count { it.event.action == KeyEvent.ACTION_DOWN })
+        assertEquals(7, injector.keys.count { it.event.action == KeyEvent.ACTION_DOWN })
     }
 
     @Test
