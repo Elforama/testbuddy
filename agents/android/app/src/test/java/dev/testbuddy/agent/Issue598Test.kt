@@ -136,6 +136,18 @@ class Issue598Test {
     }
 
     @Test
+    fun testIssue598AComposeFieldThatSavesSixHundredMsLateUnderSlowKeysGetsEveryKey() {
+        savedLate({ 600 }, keyMs = 40)
+        typesWhole("qa test biz")
+    }
+
+    @Test
+    fun testIssue598AComposeFieldThatSavesNineHundredMsLateGetsALongText() {
+        savedLate({ 900 }, keyMs = 30)
+        typesWhole("qa happy path 1797457203882")
+    }
+
+    @Test
     fun testIssue598AKeyAnsweredWithAnUnseenTextMissingKeysIsRepaired() {
         var keys = 0
         injector.onKey = { k ->

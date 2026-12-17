@@ -654,7 +654,8 @@ class Input(
             val at = clock.uptimeMillis()
             if (now != last) { last = now; since = at }
             if (now == null || now.first != typing.identity) return@awaitField true
-            !typing.reverted(now.second, at) && at - since >= maxOf(quietMs ?: 0, typing.quietMs)
+            val quiet = maxOf(quietMs ?: 0, typing.quietMs, if (typing.suspect) typing.ackMs.toLong() else 0L)
+            !typing.reverted(now.second, at) && at - since >= quiet
         }
         val f = focused() ?: return
         val part = fieldState(f)?.takeIf { it.first == typing.identity }?.let { typing.typedPart(it.second) } ?: return
