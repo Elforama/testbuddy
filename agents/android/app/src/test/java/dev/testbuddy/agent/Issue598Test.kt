@@ -155,6 +155,40 @@ class Issue598Test {
     }
 
     @Test
+    fun testIssue598AnEraseInAComposeFieldThatSavesItsTextLateLeavesItEmpty() {
+        erasesWhole(lagMs = 150, keyMs = 20)
+    }
+
+    @Test
+    fun testIssue598AnEraseInAComposeFieldThatSavesItsTextSlowlyUnderSlowKeysLeavesItEmpty() {
+        erasesWhole(lagMs = 400, keyMs = 80)
+    }
+
+    @Test
+    fun testIssue598AnEraseInAComposeFieldThatSavesItsTextSoonLeavesItEmpty() {
+        erasesWhole(lagMs = 30, keyMs = 5)
+    }
+
+    private fun erasesWhole(lagMs: Long, keyMs: Long) {
+        type("qa test biz", 11)
+        injector.onKey = { k ->
+            if (k.action == KeyEvent.ACTION_DOWN && k.code == KeyEvent.KEYCODE_DEL) {
+                clock.advance(keyMs)
+                val at = field.selectionStart
+                if (at > 0) {
+                    val v = field.value.removeRange(at - 1, at)
+                    type(v, at - 1)
+                    clock.postDelayed({ save(v) }, lagMs)
+                }
+            }
+        }
+        val outcome = runCatching { input.erase(20, events, ci = true) }
+        clock.advance(5_000)
+        assertEquals("", field.value)
+        assertTrue("erase failed: ${outcome.exceptionOrNull()?.message}", outcome.isSuccess)
+    }
+
+    @Test
     fun testIssue598AComposeFieldThatSavesAtOnceStaysFast() {
         savedLate({ 0 }, keyMs = 0)
         val start = clock.now

@@ -870,9 +870,50 @@ class Input(
         val f = focused()
         val before = fieldState(f)
         val erasing = if (f != null && f.nativePlainText && before != null) Erasing(before, n, if (ci) ACK_CI_MS else ACK_MS) else null
+        if (erasing != null && f != null && compose(f)) {
+            erasePaced(erasing, events)
+            return
+        }
         cursorToEnd(f, events, if (ci) ACK_CI_MS else ACK_MS)
         injectKeys(List(n) { DEL })
         if (erasing != null) verifyErased(erasing, events)
+    }
+
+    private fun erasePaced(e: Erasing, events: Events) {
+        fun now(): String? = fieldState()?.takeIf { it.first == e.identity }?.second
+        val deadline = clock.uptimeMillis() + (e.count + 4).toLong() * e.ackMs
+        var quiet = STABLE_MS.toLong()
+        fun hold(minMs: Long): String? {
+            var last = now()
+            var since = clock.uptimeMillis()
+            awaitField(SETTLE_CAPS * e.ackMs, events) {
+                val v = now()
+                val at = clock.uptimeMillis()
+                if (v != last) {
+                    if (v != null && last != null && v.length > last!!.length) quiet = ACK_MS.toLong()
+                    last = v
+                    since = at
+                }
+                v == null || at - since >= maxOf(minMs, quiet) || at >= deadline
+            }
+            return last
+        }
+        while (clock.uptimeMillis() < deadline) {
+            val v = hold(quiet) ?: return
+            if (e.done(v)) {
+                val end = hold(e.ackMs.toLong()) ?: return
+                if (e.done(end)) return
+                lastErase = "repaired"
+                continue
+            }
+            if (!v.startsWith(e.expected)) break
+            cursorToEnd(focused(), events, e.ackMs)
+            val prev = fieldState()
+            injectKeys(listOf(DEL))
+            awaitFieldChange(prev, e.ackMs, events)
+        }
+        val end = now()
+        check(end == null || e.done(end)) { "erasing: the field holds \"$end\", expected \"${e.expected}\"" }
     }
 
     var lastErase: String? = null

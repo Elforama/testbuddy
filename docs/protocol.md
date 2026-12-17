@@ -287,6 +287,14 @@ longer prefix, which passes too). So:
   End key) and whose app quietly undoes an accepted `ACTION_SET_TEXT` passes holding the tail
   the DELs left: the text set's undo reads as the app's own text.
 - No verdict for custom and password fields, or when the focus left the field after the DELs.
+- A Compose field (issue #598) gets its DELs one at a time, not at once: each once the field
+  holds its text for a quiet window (two frames to start; 300 ms once its text grew back, a
+  save of an older text landing late), with the caret put at the end first. When it shows what
+  the erase leaves, it must hold that for the cap; a late save that brings text back is erased
+  again (`erase: "repaired"`), up to the request's own deadline, after which it fails as above.
+  In a burst, DELs that landed on a text a late save brought back left part of it in the field
+  ("QA Test Biz" erased by 20 left "Te", and the next text typed ended "...882Te"), and the
+  erase passed: the field showed "" once, before the saves came back.
 
 `pressKey: Backspace` is a `key` request, one DEL at the caret, and none of this applies.
 
