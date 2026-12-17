@@ -1,0 +1,44 @@
+{
+  "branch": "fix/598-compose-paced-typing",
+  "commit": "b797fe916cdeada9bfa4f047d351b378d7804210",
+  "date": "2026-12-17T16:54:35Z",
+  "event": "pull_request",
+  "flows": {
+    "bench/flows/device/ios/embedded-browser.yaml": {
+      "name": "Read content in the embedded system browser",
+      "passed": true,
+      "seconds": 31.42
+    },
+    "bench/flows/scenarios/a11y_good.yaml": {
+      "name": "Scenario good accessibility",
+      "passed": true,
+      "seconds": 31.07
+    },
+    "bench/flows/scenarios/controls.yaml": {
+      "name": "Scenario controls",
+      "passed": true,
+      "seconds": 91.59
+    },
+    "bench/flows/scenarios/lists.yaml": {
+      "name": "Scenario lists",
+      "passed": true,
+      "seconds": 98.09
+    },
+    "bench/flows/scenarios/onboarding.yaml": {
+      "name": "Scenario onboarding and login",
+      "passed": true,
+      "seconds": 70.48
+    },
+    "bench/flows/scenarios/slow.yaml": {
+      "name": "Scenario slow and janky",
+      "passed": true,
+      "seconds": 61.09
+    }
+  },
+  "platform": "ios",
+  "run_attempt": "3",
+  "run_id": "49979992362",
+  "runner": "Linux X64 ubuntu26 20261129.15.1",
+  "total_seconds": 383.73,
+  "url": "https://github.com/Elforama/testbuddy/actions/runs/49979992362"
+}
