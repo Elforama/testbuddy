@@ -418,7 +418,12 @@ redraws after every key) does not hold the UI unsettled.
 
 Jetpack Compose sends accessibility events only while an accessibility service is enabled,
 and a UiAutomation client does not count. The agent APK therefore includes `NoopService`, a
-service enabled by the host while the agent runs and removed on exit. It asks for every event
+service enabled by the host while the agent runs and removed on exit. When the host installs
+the agent again (a new APK, or one signed with another key, which it uninstalls first), Android
+can handle the uninstall after the host enabled the service, and then drops the service from
+`enabled_accessibility_services` (issue #600). After such an install the host reads the setting
+again, puts the service back if it is gone, and waits up to 10 s until the service's process
+runs on two reads in a row. It asks for every event
 type (issue #311): Chromium's WebView sends an app's accessibility events only of the types
 the enabled services ask for, and a UiAutomation client is not counted, so with window-state
 events only a tap that changed a WebView's page sent nothing and waited out the 1 s

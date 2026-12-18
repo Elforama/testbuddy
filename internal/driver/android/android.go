@@ -440,8 +440,8 @@ func (d *Driver) startAgent(ctx context.Context) error {
 }
 
 func serviceSetup(remote string) string {
-	return fmt.Sprintf(`inst=$(pm path %[1]s 2>/dev/null | sed 's/^package://'); `+
-		`if [ -z "$inst" ] || ! cmp -s "$inst" %[2]s; then `+
+	return fmt.Sprintf(`fresh=; inst=$(pm path %[1]s 2>/dev/null | sed 's/^package://'); `+
+		`if [ -z "$inst" ] || ! cmp -s "$inst" %[2]s; then fresh=1; `+
 		`res=$(pm install -r -t %[2]s 2>&1); `+
 		`case "$res" in *INSTALL_FAILED_UPDATE_INCOMPATIBLE*) `+
 		`pm uninstall %[1]s >/dev/null 2>&1 || { echo "Could not replace Test Buddy helper: $res" >&2; exit 1; }; `+
@@ -450,7 +450,13 @@ func serviceSetup(remote string) string {
 		`*Success*) ;; *) echo "Could not install Test Buddy helper: $res" >&2; exit 1;; esac; fi; `+
 		`cur=$(settings get secure enabled_accessibility_services); `+
 		`case "$cur" in *%[3]s*) ;; null|"") settings put secure enabled_accessibility_services %[3]s ;; *) settings put secure enabled_accessibility_services "$cur:%[3]s" ;; esac; `+
-		`settings put secure accessibility_enabled 1; `, agentPackage, remote, noopService)
+		`settings put secure accessibility_enabled 1; `+
+		`if [ -n "$fresh" ]; then ok=0; i=0; while [ $i -lt 40 ] && [ $ok -lt 2 ]; do `+
+		`cur=$(settings get secure enabled_accessibility_services); `+
+		`case "$cur" in *%[3]s*) if pidof %[1]s >/dev/null 2>&1; then ok=$((ok+1)); else ok=0; fi ;; `+
+		`null|"") ok=0; settings put secure enabled_accessibility_services %[3]s ;; `+
+		`*) ok=0; settings put secure enabled_accessibility_services "$cur:%[3]s" ;; esac; `+
+		`[ $ok -lt 2 ] && sleep 0.25; i=$((i+1)); done; fi; `, agentPackage, remote, noopService)
 }
 
 const (
