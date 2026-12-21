@@ -72,7 +72,7 @@ func (d *Driver) screen(ctx context.Context, p map[string]any) (*ui.Screen, erro
 		return nil, err
 	}
 	d.noteWindowFix(raw.Fix)
-	w, h := d.Size()
+	w, h := d.sizeFor(ctx, raw.Windows)
 	s := &ui.Screen{Platform: "android", Width: w, Height: h, Seq: d.seqOn(c, raw.Seq), Keyboard: raw.Keyboard,
 		Read: raw.Read}
 	if raw.Fix != nil {
@@ -96,6 +96,17 @@ func (d *Driver) screen(ctx context.Context, p map[string]any) (*ui.Screen, erro
 	d.augmentWebView(ctx, s)
 	s.Link()
 	return s, nil
+}
+
+func (d *Driver) sizeFor(ctx context.Context, windows []rawWindow) (int, int) {
+	w, h := d.Size()
+	for _, rw := range windows {
+		if windowType(rw.Type) == "app" && (rw.B[2] > w || rw.B[3] > h) {
+			d.refreshSize(ctx)
+			return d.Size()
+		}
+	}
+	return w, h
 }
 
 type windowFix struct {

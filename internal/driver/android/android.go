@@ -45,7 +45,6 @@ type Driver struct {
 	w, h       int
 	sdk        int
 	mu         sync.Mutex
-	launch     map[string]string
 	webViewApp string
 
 	recordPath  string
@@ -117,7 +116,7 @@ func (d *Driver) Lost() error {
 }
 
 func Open(ctx context.Context, info device.Info) (*Driver, error) {
-	d := &Driver{adb: device.NewADB(info.Serial), info: info, launch: map[string]string{}, subs: map[int]chan driver.Event{},
+	d := &Driver{adb: device.NewADB(info.Serial), info: info, subs: map[int]chan driver.Event{},
 		ridBase: strconv.FormatInt(time.Now().UnixNano(), 36)}
 	if err := d.open(ctx); err != nil {
 		return nil, err

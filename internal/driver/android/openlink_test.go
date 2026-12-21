@@ -102,3 +102,20 @@ func TestOpenLinkDeliveredToTopNoChange(t *testing.T) {
 		t.Errorf("OpenLink took %s, want about %s", took, linkReact())
 	}
 }
+
+func TestOpenLinkNothingCanOpen(t *testing.T) {
+	const unresolved = "Starting: Intent { act=android.intent.action.VIEW dat=nosuch://x }\nError: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW dat=nosuch://x flg=0x10000000 }\n"
+	for name, code := range map[string]int{"exit 0 (Android 11 to 13)": 0, "exit 1 (Android 16)": 1} {
+		t.Run(name, func(t *testing.T) {
+			a := shAgent(t, map[string]shAnswer{"start -W": {unresolved, code}})
+			err := newDriver(t, a).OpenLink(ctxT(t), "nosuch://x", "dev.bench", false, false)
+			if err == nil || !strings.Contains(err.Error(), "unable to resolve Intent") {
+				t.Errorf("err = %v, want Android's reason", err)
+			}
+			cmds := a.shCmds()
+			if len(cmds) != 2 || !strings.HasSuffix(cmds[0], " dev.bench") || strings.HasSuffix(cmds[1], " dev.bench") {
+				t.Errorf("want the link sent to the app, then to any app; ran:\n%s", strings.Join(cmds, "\n"))
+			}
+		})
+	}
+}

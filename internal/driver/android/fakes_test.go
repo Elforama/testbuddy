@@ -287,7 +287,7 @@ func newDriver(t *testing.T, a *fakeAgent) *Driver {
 
 func bareDriver(adb *device.ADBDevice) *Driver {
 	return &Driver{adb: adb, info: device.Info{Platform: device.Android, Serial: testSerial, Name: "Pixel Test", Emulator: true},
-		launch: map[string]string{}, subs: map[int]chan driver.Event{}}
+		subs: map[int]chan driver.Event{}}
 }
 
 func ctxT(t *testing.T) context.Context {
