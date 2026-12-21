@@ -1,0 +1,54 @@
+{
+  "branch": "claude/project-thread-q3dw1j",
+  "commit": "bce2354b659334f211cd8b03ab5140adcc5d895a",
+  "date": "2026-12-21T23:26:49Z",
+  "event": "pull_request",
+  "flows": {
+    "bench/flows/device/accessibility-values.yaml": {
+      "name": "Accessibility: buttons and switch with values",
+      "passed": true,
+      "seconds": 11.26
+    },
+    "bench/flows/device/ios/nested-button.yaml": {
+      "name": "Tap a button inside another button by id",
+      "passed": true,
+      "seconds": 11.91
+    },
+    "bench/flows/journey.yaml": {
+      "name": "Bench journey",
+      "passed": true,
+      "seconds": 51.66
+    },
+    "bench/flows/scenarios/a11y_poor.yaml": {
+      "name": "Scenario poor accessibility",
+      "passed": true,
+      "seconds": 47.62
+    },
+    "bench/flows/scenarios/errors.yaml": {
+      "name": "Scenario errors and retries",
+      "passed": true,
+      "seconds": 43.85
+    },
+    "bench/flows/scenarios/native.yaml": {
+      "name": "Scenario native toolkits",
+      "passed": true,
+      "seconds": 48.7
+    },
+    "bench/flows/scenarios/overlays.yaml": {
+      "name": "Scenario overlays",
+      "passed": true,
+      "seconds": 38.14
+    },
+    "bench/flows/scenarios/transitions.yaml": {
+      "name": "Scenario screen transitions",
+      "passed": true,
+      "seconds": 27.84
+    }
+  },
+  "platform": "ios",
+  "run_attempt": "1",
+  "run_id": "50922350972",
+  "runner": "Linux X64 ubuntu26 20261214.36.1",
+  "total_seconds": 280.97,
+  "url": "https://github.com/Elforama/testbuddy/actions/runs/50922350972"
+}
