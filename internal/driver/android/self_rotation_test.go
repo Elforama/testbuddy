@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elforama/testbuddy/internal/driver"
 	"github.com/elforama/testbuddy/internal/engine"
 	"github.com/elforama/testbuddy/internal/flow"
 )
@@ -61,14 +60,36 @@ func TestTapInAnAppThatTurnedTheDisplay(t *testing.T) {
 	}
 }
 
-func TestLaunchAppReadsTheSizeOfAnAppThatTurnsTheDisplay(t *testing.T) {
-	a, turn := turningAgent(t)
-	d := newDriver(t, a)
-	turn(2400, 1080)
-	if err := d.LaunchApp(ctxT(t), "com.example.app", driver.LaunchOpts{StopApp: true}); err != nil {
-		t.Fatal(err)
-	}
-	if w, h := d.Size(); w != 2400 || h != 1080 {
-		t.Errorf("size after the launch %dx%d, want 2400x1080", w, h)
+func TestPercentStepsAfterAnAppTurnsTheDisplayLate(t *testing.T) {
+	for _, c := range []struct {
+		step, op string
+		want     map[string]float64
+	}{
+		{"tapOn: {point: '85%,50%'}", "tap", map[string]float64{"x": 2040, "y": 540}},
+		{"swipe: {start: '90%,50%', end: '10%,50%'}", "swipe", map[string]float64{"x1": 2160, "y1": 540, "x2": 240, "y2": 540}},
+		{"scroll", "swipe", map[string]float64{"x1": 1200, "y1": 540, "x2": 1200, "y2": 108}},
+	} {
+		t.Run(c.step, func(t *testing.T) {
+			a, turn := turningAgent(t)
+			a.on("swipe", func(map[string]any) map[string]any { return map[string]any{"result": "changed", "seq": 0} })
+			d := newDriver(t, a)
+			a.on("quiet", func(map[string]any) map[string]any {
+				turn(2400, 1080)
+				return map[string]any{"quiet": true, "seq": 0}
+			})
+			fl, err := flow.ParseBytes(filepath.Join(t.TempDir(), "flow.yaml"), []byte("appId: com.example.app\n---\n- launchApp\n- "+c.step+"\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res := engine.New(d, engine.Options{LookupTimeout: 500 * time.Millisecond}).RunFlow(ctxT(t), fl); res.Err != nil {
+				t.Fatal(res.Err)
+			}
+			got := a.last(c.op)
+			for k, want := range c.want {
+				if num(t, got, k) != want {
+					t.Errorf("%s = %v, want %v", k, got[k], want)
+				}
+			}
+		})
 	}
 }

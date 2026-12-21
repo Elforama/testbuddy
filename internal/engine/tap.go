@@ -49,7 +49,6 @@ func (r *Runner) tap(ctx context.Context, c *flow.Command) error {
 	previous := r.previousGuardedTap
 	previousClick := r.previousClick
 	r.previousGuardedTap = nil
-	w, h := d.Size()
 	var x, y int
 	var tapped *ui.Node
 	var tappedOn *ui.Screen
@@ -77,6 +76,7 @@ func (r *Runner) tap(ctx context.Context, c *flow.Command) error {
 		if err != nil {
 			return err
 		}
+		w, h := r.displaySize(ctx)
 		if x, y, err = r.point(p, ui.Rect{R: w, B: h}, false); err != nil {
 			return err
 		}

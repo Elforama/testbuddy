@@ -113,11 +113,7 @@ func (d *Driver) LaunchApp(ctx context.Context, appID string, o driver.LaunchOpt
 			withExtras("$f")
 	}
 	script = append(script, start)
-	if err := d.startApp(ctx, appID, strings.Join(script, "; "), withExtras(resumeTask)); err != nil {
-		return err
-	}
-	d.refreshSize(ctx)
-	return nil
+	return d.startApp(ctx, appID, strings.Join(script, "; "), withExtras(resumeTask))
 }
 
 const (

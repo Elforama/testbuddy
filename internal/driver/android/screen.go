@@ -102,8 +102,7 @@ func (d *Driver) sizeFor(ctx context.Context, windows []rawWindow) (int, int) {
 	w, h := d.Size()
 	for _, rw := range windows {
 		if windowType(rw.Type) == "app" && (rw.B[2] > w || rw.B[3] > h) {
-			d.refreshSize(ctx)
-			return d.Size()
+			return d.DisplaySize(ctx)
 		}
 	}
 	return w, h

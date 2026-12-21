@@ -161,6 +161,11 @@ func (d *Driver) SetOrientation(ctx context.Context, orientation string) error {
 
 var rotateWait = 3 * time.Second
 
+func (d *Driver) DisplaySize(ctx context.Context) (int, int) {
+	d.refreshSize(ctx)
+	return d.Size()
+}
+
 func (d *Driver) refreshSize(ctx context.Context) {
 	if m, err := d.call(ctx, "info", nil, infoWait); err == nil {
 		var h hello
