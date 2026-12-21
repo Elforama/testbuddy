@@ -49,6 +49,12 @@ func (d *Driver) Clicks(ctx context.Context) (int64, error) {
 }
 
 func (d *Driver) action(ctx context.Context, op string, o driver.ActionOpts, p map[string]any, extra time.Duration) (driver.ActionResult, error) {
+	switch op {
+	case "tap", "doubleTap", "press", "swipe":
+		if err := d.awaitTurn(ctx); err != nil {
+			return driver.ActionResult{}, err
+		}
+	}
 	timeout := o.Timeout
 	if timeout == 0 {
 		timeout = 5 * time.Second

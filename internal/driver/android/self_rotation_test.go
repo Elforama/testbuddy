@@ -47,14 +47,7 @@ func TestTapInAnAppThatTurnedTheDisplay(t *testing.T) {
 	a, turn := turningAgent(t)
 	d := newDriver(t, a)
 	turn(2400, 1080)
-	fl, err := flow.ParseBytes(filepath.Join(t.TempDir(), "flow.yaml"), []byte("appId: com.example.app\n---\n- tapOn: Play\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	res := engine.New(d, engine.Options{LookupTimeout: 500 * time.Millisecond}).RunFlow(ctxT(t), fl)
-	if res.Err != nil {
-		t.Fatalf("tapOn a button on the right half of a landscape screen: %v", res.Err)
-	}
+	runSteps(t, d, "- tapOn: Play\n")
 	if tap := a.last("tap"); num(t, tap, "x") != 2300 || num(t, tap, "y") != 980 {
 		t.Errorf("tapped at %v, %v; want 2300, 980", tap["x"], tap["y"])
 	}
@@ -77,13 +70,7 @@ func TestPercentStepsAfterAnAppTurnsTheDisplayLate(t *testing.T) {
 				turn(2400, 1080)
 				return map[string]any{"quiet": true, "seq": 0}
 			})
-			fl, err := flow.ParseBytes(filepath.Join(t.TempDir(), "flow.yaml"), []byte("appId: com.example.app\n---\n- launchApp\n- "+c.step+"\n"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if res := engine.New(d, engine.Options{LookupTimeout: 500 * time.Millisecond}).RunFlow(ctxT(t), fl); res.Err != nil {
-				t.Fatal(res.Err)
-			}
+			runSteps(t, d, "- launchApp\n- "+c.step+"\n")
 			got := a.last(c.op)
 			for k, want := range c.want {
 				if num(t, got, k) != want {
@@ -91,5 +78,50 @@ func TestPercentStepsAfterAnAppTurnsTheDisplayLate(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTapFollowsAButtonThatMovedWhenTheDisplayTurnedAfterLaunch(t *testing.T) {
+	a, turn := turningAgent(t)
+	d := newDriver(t, a)
+	turned := false
+	a.on("info", func(map[string]any) map[string]any {
+		if !turned {
+			turned = true
+			turn(2400, 1080)
+		}
+		return map[string]any{"w": 2400, "h": 1080, "sdk": 34}
+	})
+	runSteps(t, d, "- launchApp\n- tapOn: Play\n")
+	if tap := a.last("tap"); num(t, tap, "x") != 2300 || num(t, tap, "y") != 980 {
+		t.Errorf("tapped at %v, %v; want 2300, 980", tap["x"], tap["y"])
+	}
+}
+
+func TestTouchWaitsForTheTurnAnimation(t *testing.T) {
+	a, turn := turningAgent(t)
+	d := newDriver(t, a)
+	var touched time.Time
+	a.on("tap", func(map[string]any) map[string]any {
+		touched = time.Now()
+		return map[string]any{"result": "changed", "seq": 0}
+	})
+	runSteps(t, d, "- tapOn: {point: '85%,50%'}\n")
+	turn(2400, 1080)
+	start := time.Now()
+	runSteps(t, d, "- tapOn: {point: '85%,50%'}\n")
+	if waited := touched.Sub(start); waited < turnAnimation {
+		t.Errorf("tapped %s after the turn, want at least %s", waited, turnAnimation)
+	}
+}
+
+func runSteps(t *testing.T, d *Driver, steps string) {
+	t.Helper()
+	fl, err := flow.ParseBytes(filepath.Join(t.TempDir(), "flow.yaml"), []byte("appId: com.example.app\n---\n"+steps))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := engine.New(d, engine.Options{LookupTimeout: 500 * time.Millisecond}).RunFlow(ctxT(t), fl); res.Err != nil {
+		t.Fatal(res.Err)
 	}
 }

@@ -161,6 +161,23 @@ func (d *Driver) SetOrientation(ctx context.Context, orientation string) error {
 
 var rotateWait = 3 * time.Second
 
+const turnAnimation = 500 * time.Millisecond
+
+func (d *Driver) awaitTurn(ctx context.Context) error {
+	d.stateMu.Lock()
+	left := turnAnimation - time.Since(d.turnedAt)
+	d.stateMu.Unlock()
+	if left <= 0 {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(left):
+		return nil
+	}
+}
+
 func (d *Driver) DisplaySize(ctx context.Context) (int, int) {
 	d.refreshSize(ctx)
 	return d.Size()
@@ -172,6 +189,9 @@ func (d *Driver) refreshSize(ctx context.Context) {
 		m.Decode(&h)
 		if h.W > 0 {
 			d.stateMu.Lock()
+			if h.W != d.w || h.H != d.h {
+				d.turnedAt = time.Now()
+			}
 			d.w, d.h = h.W, h.H
 			d.stateMu.Unlock()
 		}

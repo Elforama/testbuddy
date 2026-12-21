@@ -43,6 +43,7 @@ type Driver struct {
 	editorPort int
 	editorOld  atomic.Bool
 	w, h       int
+	turnedAt   time.Time
 	sdk        int
 	mu         sync.Mutex
 	webViewApp string

@@ -174,6 +174,17 @@ func (r *Runner) tap(ctx context.Context, c *flow.Command) error {
 				tapped = n
 			}
 		}
+		if r.turnedAfterLaunch(ctx, tappedOn) {
+			r.tracef("the display turned after it was found: looking again")
+			r.invalidate()
+			if n, s, err = r.findStable(ctx, sel, r.lookupTimeout(c.Optional), settle.Timeout); err != nil {
+				return err
+			}
+			tapped, tappedOn = n, s
+			if x, y, err = pointOn(n, s); err != nil {
+				return err
+			}
+		}
 		r.held = r.noteCover(ctx, tappedOn, tapped)
 	}
 	attempts := 1
