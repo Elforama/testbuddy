@@ -1,0 +1,49 @@
+{
+  "branch": "claude/project-thread-q3dw1j",
+  "commit": "621eee68dd8e0bc9f39fe33ab1cfc5aaff000054",
+  "date": "2026-12-21T23:09:44Z",
+  "event": "pull_request",
+  "flows": {
+    "bench/flows/device/controls-gestures.yaml": {
+      "name": "Controls: reaction gesture and numeric placeholder",
+      "passed": true,
+      "seconds": 24.52
+    },
+    "bench/flows/device/navigation-deep-link.yaml": {
+      "name": "Open a deep link with its navigation stack",
+      "passed": true,
+      "seconds": 35.64
+    },
+    "bench/flows/scenarios/animations.yaml": {
+      "name": "Scenario animations",
+      "passed": true,
+      "seconds": 63.6
+    },
+    "bench/flows/scenarios/keyboard.yaml": {
+      "name": "Scenario keyboard",
+      "passed": true,
+      "seconds": 50.51
+    },
+    "bench/flows/scenarios/navigation.yaml": {
+      "name": "Scenario navigation and back stack",
+      "passed": true,
+      "seconds": 33.72
+    },
+    "bench/flows/scenarios/permissions.yaml": {
+      "name": "Scenario permissions",
+      "passed": true,
+      "seconds": 31.51
+    },
+    "bench/flows/scripting.yaml": {
+      "name": "Scripting",
+      "passed": true,
+      "seconds": 15.34
+    }
+  },
+  "platform": "ios",
+  "run_attempt": "2",
+  "run_id": "50916158619",
+  "runner": "Linux X64 ubuntu26 20261214.36.1",
+  "total_seconds": 254.84,
+  "url": "https://github.com/Elforama/testbuddy/actions/runs/50916158619"
+}
