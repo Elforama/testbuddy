@@ -57,6 +57,10 @@ func (d *Driver) AwaitCoverGone(ctx context.Context, window int, pkg, id, class 
 }
 
 func (d *Driver) screen(ctx context.Context, p map[string]any) (*ui.Screen, error) {
+	if err := d.awaitTurn(ctx); err != nil {
+		return nil, err
+	}
+	asked := time.Now()
 	m, c, err := d.callOn(ctx, "tree", p, 20*time.Second)
 	if err != nil {
 		return nil, err
@@ -73,6 +77,9 @@ func (d *Driver) screen(ctx context.Context, p map[string]any) (*ui.Screen, erro
 	}
 	d.noteWindowFix(raw.Fix)
 	w, h := d.sizeFor(ctx, raw.Windows)
+	if d.turnedSince(asked) {
+		return d.screen(ctx, p)
+	}
 	s := &ui.Screen{Platform: "android", Width: w, Height: h, Seq: d.seqOn(c, raw.Seq), Keyboard: raw.Keyboard,
 		Read: raw.Read}
 	if raw.Fix != nil {

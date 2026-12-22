@@ -174,7 +174,7 @@ func (r *Runner) tap(ctx context.Context, c *flow.Command) error {
 				tapped = n
 			}
 		}
-		if r.turnedAfterLaunch(ctx, tappedOn) {
+		if r.turnedSinceRead(ctx, tappedOn) {
 			r.tracef("the display turned after it was found: looking again")
 			r.invalidate()
 			if n, s, err = r.findStable(ctx, sel, r.lookupTimeout(c.Optional), settle.Timeout); err != nil {

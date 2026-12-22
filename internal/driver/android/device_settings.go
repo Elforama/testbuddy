@@ -178,6 +178,12 @@ func (d *Driver) awaitTurn(ctx context.Context) error {
 	}
 }
 
+func (d *Driver) turnedSince(t time.Time) bool {
+	d.stateMu.Lock()
+	defer d.stateMu.Unlock()
+	return d.turnedAt.After(t)
+}
+
 func (d *Driver) DisplaySize(ctx context.Context) (int, int) {
 	d.refreshSize(ctx)
 	return d.Size()

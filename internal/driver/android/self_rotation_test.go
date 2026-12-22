@@ -115,6 +115,32 @@ func TestTouchWaitsForTheTurnAnimation(t *testing.T) {
 	}
 }
 
+func TestTapIgnoresPositionsReadDuringTheTurnAnimation(t *testing.T) {
+	a, turn := turningAgent(t)
+	d := newDriver(t, a)
+	runSteps(t, d, "- assertVisible: Play\n")
+	turn(2400, 1080)
+	a.mu.Lock()
+	settled := a.handlers["tree"]
+	a.mu.Unlock()
+	start := time.Now()
+	a.on("tree", func(p map[string]any) map[string]any {
+		if time.Since(start) > 400*time.Millisecond {
+			return settled(p)
+		}
+		return map[string]any{"seq": 0, "windows": []any{map[string]any{
+			"id": 7, "type": 1, "active": true, "focused": true, "pkg": "com.example.app", "b": []int{0, 0, 2400, 1080},
+			"nodes": []any{
+				map[string]any{"d": 0, "b": []int{0, 0, 2400, 1080}, "c": "android.widget.FrameLayout", "f": 4098},
+				map[string]any{"d": 1, "b": []int{1631, 0, 2131, 258}, "c": "android.widget.Button", "t": "Play", "f": 4099},
+			}}}}
+	})
+	runSteps(t, d, "- tapOn: Play\n")
+	if tap := a.last("tap"); num(t, tap, "x") != 2300 || num(t, tap, "y") != 980 {
+		t.Errorf("tapped at %v, %v; want 2300, 980", tap["x"], tap["y"])
+	}
+}
+
 func runSteps(t *testing.T, d *Driver, steps string) {
 	t.Helper()
 	fl, err := flow.ParseBytes(filepath.Join(t.TempDir(), "flow.yaml"), []byte("appId: com.example.app\n---\n"+steps))
