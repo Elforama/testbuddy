@@ -141,6 +141,47 @@ func TestTapIgnoresPositionsReadDuringTheTurnAnimation(t *testing.T) {
 	}
 }
 
+func TestAnAppWindowPastTheDisplayEdgeIsNotATurn(t *testing.T) {
+	a, turn := turningAgent(t)
+	d := newDriver(t, a)
+	turn(1300, 2400)
+	a.on("info", func(map[string]any) map[string]any { return map[string]any{"w": 1080, "h": 2400, "sdk": 34} })
+	start := time.Now()
+	s, err := d.Screen(ctxT(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); s.Width != 1080 || took >= turnAnimation {
+		t.Errorf("width %d after %s, want 1080 without the wait for a turn", s.Width, took)
+	}
+}
+
+func TestStepsGoOnWhenTheSizeCannotBeRead(t *testing.T) {
+	a, _ := turningAgent(t)
+	d := newDriver(t, a)
+	a.on("info", func(map[string]any) map[string]any { return map[string]any{"err": "no display"} })
+	runSteps(t, d, "- launchApp\n- tapOn: Play\n")
+	if tap := a.last("tap"); num(t, tap, "x") != 980 || num(t, tap, "y") != 2300 {
+		t.Errorf("text tap at %v, %v; want 980, 2300", tap["x"], tap["y"])
+	}
+	runSteps(t, d, "- tapOn: {point: '50%,50%'}\n")
+	if tap := a.last("tap"); num(t, tap, "x") != 540 || num(t, tap, "y") != 1200 {
+		t.Errorf("percent tap at %v, %v; want 540, 1200", tap["x"], tap["y"])
+	}
+}
+
+func TestTapAfterTheDisplayTurnsBackToPortrait(t *testing.T) {
+	a, turn := turningAgent(t)
+	d := newDriver(t, a)
+	turn(2400, 1080)
+	runSteps(t, d, "- tapOn: Play\n")
+	turn(1080, 2400)
+	runSteps(t, d, "- tapOn: Play\n")
+	if tap := a.last("tap"); num(t, tap, "x") != 980 || num(t, tap, "y") != 2300 {
+		t.Errorf("tapped at %v, %v; want 980, 2300", tap["x"], tap["y"])
+	}
+}
+
 func runSteps(t *testing.T, d *Driver, steps string) {
 	t.Helper()
 	fl, err := flow.ParseBytes(filepath.Join(t.TempDir(), "flow.yaml"), []byte("appId: com.example.app\n---\n"+steps))

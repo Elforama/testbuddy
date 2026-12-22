@@ -39,9 +39,6 @@ func (d *Driver) launcher(ctx context.Context, pkg string) (string, error) {
 				return comp, nil
 			}
 		}
-		if !strings.Contains(out, "ResolverActivity") {
-			break
-		}
 	}
 	return "", fmt.Errorf("app %s is not installed or has no launcher activity", pkg)
 }

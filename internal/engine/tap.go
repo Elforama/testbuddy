@@ -166,23 +166,27 @@ func (r *Runner) tap(ctx context.Context, c *flow.Command) error {
 				}
 			}
 		}
+		if r.turnedSinceRead(ctx, tappedOn) {
+			r.tracef("the display turned after it was found: looking again")
+			r.invalidate()
+			within := own
+			if own < 0 {
+				within = r.lookupTimeout(c.Optional)
+			}
+			if n, s, err = r.findStable(ctx, sel, within, settle.Timeout); err != nil {
+				return err
+			}
+			tapped, tappedOn = n, s
+			if x, y, err = pointOn(n, s); err != nil {
+				return err
+			}
+		}
 		if hc, ok := d.(hitChecker); ok {
 			if n2, x2, y2, err := r.awaitHitClear(ctx, hc, sel, n, x, y, c.Point == "", r.lookupTimeout(c.Optional)); err != nil {
 				return err
 			} else {
 				n, x, y = n2, x2, y2
 				tapped = n
-			}
-		}
-		if r.turnedSinceRead(ctx, tappedOn) {
-			r.tracef("the display turned after it was found: looking again")
-			r.invalidate()
-			if n, s, err = r.findStable(ctx, sel, r.lookupTimeout(c.Optional), settle.Timeout); err != nil {
-				return err
-			}
-			tapped, tappedOn = n, s
-			if x, y, err = pointOn(n, s); err != nil {
-				return err
 			}
 		}
 		r.held = r.noteCover(ctx, tappedOn, tapped)

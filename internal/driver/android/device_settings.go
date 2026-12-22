@@ -186,6 +186,7 @@ func (d *Driver) turnedSince(t time.Time) bool {
 
 func (d *Driver) DisplaySize(ctx context.Context) (int, int) {
 	d.refreshSize(ctx)
+	d.awaitTurn(ctx)
 	return d.Size()
 }
 

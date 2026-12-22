@@ -84,10 +84,12 @@ func TestLauncherWithSeveralLauncherActivities(t *testing.T) {
 	const query = "2 activities found:\n" +
 		"  Activity #0:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\n    com.example.app/.MainActivity\n" +
 		"  Activity #1:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\n    com.example.app/leakcanary.internal.activity.LeakLauncherActivity\n"
-	a := shAgent(t, map[string]shAnswer{"resolve-activity": {resolverOut, 0}, "query-activities": {query, 0}})
-	c, err := newDriver(t, a).launcher(ctxT(t), "com.example.app")
-	if err != nil || c != "com.example.app/.MainActivity" {
-		t.Errorf("launcher = %q, %v; want the app's first launcher activity, not Android's chooser", c, err)
+	for name, chooser := range map[string]string{"Android's": resolverOut, "a phone maker's": "priority=0\ncom.maker.chooser/.PickActivity\n"} {
+		a := shAgent(t, map[string]shAnswer{"resolve-activity": {chooser, 0}, "query-activities": {query, 0}})
+		c, err := newDriver(t, a).launcher(ctxT(t), "com.example.app")
+		if err != nil || c != "com.example.app/.MainActivity" {
+			t.Errorf("%s chooser: launcher = %q, %v; want the app's first launcher activity", name, c, err)
+		}
 	}
 }
 
