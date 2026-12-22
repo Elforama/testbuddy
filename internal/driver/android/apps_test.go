@@ -51,12 +51,45 @@ func TestLauncher(t *testing.T) {
 			t.Fatalf("launcher = %q, %v", c, err)
 		}
 	}
-	if n := len(a.requests("sh")); n != 1 {
-		t.Errorf("%d resolve calls, want 1 (cached)", n)
-	}
 	want := "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.app"
 	if got := a.shCmds()[0]; got != want {
 		t.Errorf("command %q", got)
+	}
+}
+
+func TestLaunchAppFollowsAChangedLauncherActivity(t *testing.T) {
+	a := shAgent(t, map[string]shAnswer{"resolve-activity": {resolveOut, 0}})
+	d := newDriver(t, a)
+	for _, activity := range []string{".MainActivity", ".HolidayIconAlias"} {
+		out := strings.Replace(resolveOut, ".MainActivity", activity, 1)
+		a.on("sh", func(req map[string]any) map[string]any {
+			if strings.Contains(fmt.Sprint(req["cmd"]), "resolve-activity") {
+				return map[string]any{"code": 0, "out": out}
+			}
+			return map[string]any{"code": 0, "out": ""}
+		})
+		if err := d.LaunchApp(ctxT(t), "com.example.app", driver.LaunchOpts{StopApp: true}); err != nil {
+			t.Fatal(err)
+		}
+		cmds := a.shCmds()
+		if got := cmds[len(cmds)-1]; !strings.Contains(got, "am start -n com.example.app/"+activity+" ") {
+			t.Errorf("launcher is %s, but tb ran:\n%s", activity, got)
+		}
+	}
+}
+
+const resolverOut = "priority=0 preferredOrder=0 match=0x0 specificIndex=-1 isDefault=false\nandroid/com.android.internal.app.ResolverActivity\n"
+
+func TestLauncherWithSeveralLauncherActivities(t *testing.T) {
+	const query = "2 activities found:\n" +
+		"  Activity #0:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\n    com.example.app/.MainActivity\n" +
+		"  Activity #1:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\n    com.example.app/leakcanary.internal.activity.LeakLauncherActivity\n"
+	for name, chooser := range map[string]string{"Android's": resolverOut, "a phone maker's": "priority=0\ncom.maker.chooser/.PickActivity\n"} {
+		a := shAgent(t, map[string]shAnswer{"resolve-activity": {chooser, 0}, "query-activities": {query, 0}})
+		c, err := newDriver(t, a).launcher(ctxT(t), "com.example.app")
+		if err != nil || c != "com.example.app/.MainActivity" {
+			t.Errorf("%s chooser: launcher = %q, %v; want the app's first launcher activity", name, c, err)
+		}
 	}
 }
 
@@ -573,10 +606,12 @@ func TestClearStateRefused(t *testing.T) {
 		if strings.Contains(cmd, "pm clear") {
 			return map[string]any{"code": 1, "out": "TB_CLEAR_FAILED: java.lang.SecurityException: PID 123 does not have permission\n"}
 		}
+		if strings.Contains(cmd, "resolve-activity") {
+			return map[string]any{"code": 0, "out": resolveOut}
+		}
 		return map[string]any{"code": 0, "out": ""}
 	})
 	d := stubbedDriver(t, stubADB(t, nil), a)
-	d.launch["com.example.app"] = "com.example.app/.Main"
 	err := d.LaunchApp(ctxT(t), "com.example.app", driver.LaunchOpts{ClearState: true})
 	if err == nil || !strings.Contains(err.Error(), "could not clear the data of com.example.app") || !strings.Contains(err.Error(), "SecurityException") {
 		t.Errorf("LaunchApp = %v", err)

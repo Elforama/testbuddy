@@ -90,6 +90,7 @@ type Runner struct {
 	step               *stepClock
 	stepValues         map[string]string
 	unsettled          time.Duration
+	launchedAt         time.Time
 	fresh              bool
 	firstRead          bool
 	stepsDone          int

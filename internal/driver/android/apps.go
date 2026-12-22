@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -25,26 +26,21 @@ func validPkg(p string) error {
 	return nil
 }
 
+const launcherIntent = "--brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
+
 func (d *Driver) launcher(ctx context.Context, pkg string) (string, error) {
-	d.mu.Lock()
-	c := d.launch[pkg]
-	d.mu.Unlock()
-	if c != "" {
-		return c, nil
+	for _, find := range []string{"resolve-activity", "query-activities"} {
+		out, err := d.shOK(ctx, "cmd package "+find+" "+launcherIntent+pkg)
+		if err != nil {
+			break
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if comp := strings.TrimSpace(line); strings.HasPrefix(comp, pkg+"/") {
+				return comp, nil
+			}
+		}
 	}
-	out, err := d.shOK(ctx, "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "+pkg)
-	if err != nil {
-		return "", fmt.Errorf("app %s is not installed or has no launcher activity", pkg)
-	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	comp := strings.TrimSpace(lines[len(lines)-1])
-	if !strings.Contains(comp, "/") {
-		return "", fmt.Errorf("app %s is not installed or has no launcher activity", pkg)
-	}
-	d.mu.Lock()
-	d.launch[pkg] = comp
-	d.mu.Unlock()
-	return comp, nil
+	return "", fmt.Errorf("app %s is not installed or has no launcher activity", pkg)
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -396,6 +392,8 @@ func (d *Driver) awaitChange(ctx context.Context, events <-chan driver.Event, se
 	}
 }
 
+var amError = regexp.MustCompile(`(?m)^Error:`)
+
 const linkWait = 20 * time.Second
 
 func linkReact() time.Duration {
@@ -424,10 +422,11 @@ func (d *Driver) startLink(ctx context.Context, args string) (string, error) {
 		TimedOut bool   `json:"timedOut"`
 	}
 	m.Decode(&r)
-	if (r.TimedOut || r.Code == 124) && !strings.Contains(r.Out, "Error:") {
+	failed := amError.MatchString(r.Out)
+	if (r.TimedOut || r.Code == 124) && !failed {
 		return r.Out, nil
 	}
-	if r.Code != 0 {
+	if r.Code != 0 || failed {
 		return r.Out, fmt.Errorf("am %s: exit %d: %s", args, r.Code, strings.TrimSpace(r.Out))
 	}
 	return r.Out, nil

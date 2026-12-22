@@ -13,7 +13,7 @@ import (
 
 func (r *Runner) swipe(ctx context.Context, c *flow.Command) error {
 	d := r.Drv
-	w, h := d.Size()
+	w, h := r.displaySize(ctx)
 	screen := ui.Rect{R: w, B: h}
 	dur := time.Duration(c.Duration) * time.Millisecond
 	opts := driver.ActionOpts{}
@@ -122,7 +122,7 @@ func (r *Runner) drag(ctx context.Context, c *flow.Command) error {
 	if !dragHoldPlatforms[d.Platform()] {
 		return fmt.Errorf("drag is not supported on %s yet: it needs a finger held still before it moves", d.Platform())
 	}
-	w, h := d.Size()
+	w, h := r.displaySize(ctx)
 	screen := ui.Rect{R: w, B: h}
 	end := func(sel *flow.Selector, pt string) (int, int, error) {
 		if sel == nil {

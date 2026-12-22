@@ -196,7 +196,7 @@ func (r *Runner) exec(ctx context.Context, c *flow.Command, f *flow.Flow) (Statu
 		return "", r.drag(ctx, c)
 
 	case "scroll":
-		w, h := d.Size()
+		w, h := r.displaySize(ctx)
 		dur := 400 * time.Millisecond
 		if d.Platform() == "ios" {
 			dur = 333 * time.Millisecond
@@ -299,6 +299,7 @@ func (r *Runner) exec(ctx context.Context, c *flow.Command, f *flow.Flow) (Statu
 		if err != nil {
 			return "", failf("Unable to launch app %s: %v", appID, err)
 		}
+		r.launchedAt = time.Now()
 		return "", nil
 
 	case "stopApp", "killApp", "clearState":

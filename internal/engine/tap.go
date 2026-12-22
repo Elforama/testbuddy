@@ -49,7 +49,6 @@ func (r *Runner) tap(ctx context.Context, c *flow.Command) error {
 	previous := r.previousGuardedTap
 	previousClick := r.previousClick
 	r.previousGuardedTap = nil
-	w, h := d.Size()
 	var x, y int
 	var tapped *ui.Node
 	var tappedOn *ui.Screen
@@ -77,6 +76,7 @@ func (r *Runner) tap(ctx context.Context, c *flow.Command) error {
 		if err != nil {
 			return err
 		}
+		w, h := r.displaySize(ctx)
 		if x, y, err = r.point(p, ui.Rect{R: w, B: h}, false); err != nil {
 			return err
 		}
@@ -164,6 +164,21 @@ func (r *Runner) tap(ctx context.Context, c *flow.Command) error {
 				if x, y, err = pointOn(n, s); err != nil {
 					return err
 				}
+			}
+		}
+		if r.turnedSinceRead(ctx, tappedOn) {
+			r.tracef("the display turned after it was found: looking again")
+			r.invalidate()
+			within := own
+			if own < 0 {
+				within = r.lookupTimeout(c.Optional)
+			}
+			if n, s, err = r.findStable(ctx, sel, within, settle.Timeout); err != nil {
+				return err
+			}
+			tapped, tappedOn = n, s
+			if x, y, err = pointOn(n, s); err != nil {
+				return err
 			}
 		}
 		if hc, ok := d.(hitChecker); ok {

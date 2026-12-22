@@ -71,7 +71,7 @@ func (r *Runner) scrollTo(ctx context.Context, c *flow.Command, sel *match.Selec
 	if c.VisibilityPct >= 100 {
 		need = 1.0
 	}
-	w, h := d.Size()
+	w, h := r.displaySize(ctx)
 	screen := ui.Rect{R: w, B: h}
 	vertical := c.Direction == "DOWN" || c.Direction == "UP"
 	x1, y1 := w/2, h/2

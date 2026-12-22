@@ -53,7 +53,8 @@ clear)
   elif grep -q gms "$DEV/task" 2>/dev/null; then echo 2 > "$DEV/removing"; else rm -f "$DEV/task"; fi
   echo Success ;;
 esac`,
-		"cmd": `[ "$1 $2 $3" = "activity stack list" ] && echo >> "$DEV/lists"
+		"cmd": `[ "$1 $2" = "package resolve-activity" ] && { echo com.example.app/.MainActivity; exit 0; }
+[ "$1 $2 $3" = "activity stack list" ] && echo >> "$DEV/lists"
 [ -f "$DEV/noCmd" ] && exit 1
 [ "$1 $2" = "activity get-current-user" ] && { echo 0; exit 0; }
 if [ "$1 $2 $3 $4" = "activity stack remove 7" ]; then
@@ -167,7 +168,6 @@ func taskDriverAt(t *testing.T, dev *taskDevice, sdk int) *Driver {
 	d.stateMu.Lock()
 	d.sdk = sdk
 	d.stateMu.Unlock()
-	d.launch["com.example.app"] = "com.example.app/.MainActivity"
 	return d
 }
 
