@@ -7,7 +7,10 @@ import (
 	"github.com/elforama/testbuddy/internal/ui"
 )
 
-const turnWithin = 2 * time.Second
+const (
+	turnWithin = 2 * time.Second
+	launchTurn = 500 * time.Millisecond
+)
 
 type displayMeasurer interface {
 	DisplaySize(ctx context.Context) (w, h int)
@@ -18,9 +21,13 @@ func (r *Runner) displaySize(ctx context.Context) (int, int) {
 	if !ok {
 		return r.Drv.Size()
 	}
-	if left := turnWithin - time.Since(r.launchedAt); left > 0 {
+	if time.Since(r.launchedAt) < turnWithin {
 		t := time.Now()
-		r.Drv.WaitSettled(ctx, left)
+		select {
+		case <-ctx.Done():
+		case <-time.After(launchTurn - time.Since(r.launchedAt)):
+		}
+		r.Drv.WaitSettled(ctx, turnWithin-time.Since(r.launchedAt))
 		r.traceWait(t, "for the launched app to settle")
 	}
 	return m.DisplaySize(ctx)
@@ -34,3 +41,5 @@ func (r *Runner) turnedSinceRead(ctx context.Context, s *ui.Screen) bool {
 	w, h := m.DisplaySize(ctx)
 	return w != s.Width || h != s.Height
 }
+
+func displayTurned(a, b *ui.Screen) bool { return a.Width != b.Width || a.Height != b.Height }
