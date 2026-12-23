@@ -242,7 +242,9 @@ func (r *Runner) findStableAway(ctx context.Context, sel *match.Selector, timeou
 		n2, s2, _, err := r.find(ctx, sel, 0)
 		if err == nil {
 			full = larger(full, n2.Bounds)
-			if !sameElement(n, n2) {
+			if displayTurned(s, s2) {
+				from, full = n2.Bounds, n2.Bounds
+			} else if !sameElement(n, n2) {
 				r.tracef("another match is picked now that the screen settled: %s (was %s)", nodeDesc(n2), nodeDesc(n))
 				from, full = n2.Bounds, n2.Bounds
 			} else if n2.Bounds != n.Bounds {
@@ -395,6 +397,15 @@ func (r *Runner) atRest(ctx context.Context, sel *match.Selector, n *ui.Node, s 
 				r.tracef("it went out of sight while moving: looking again")
 				missing = true
 			}
+			continue
+		}
+		if displayTurned(s, s2) {
+			r.tracef("the display turned: it is at %v now (was %v)", n2.Bounds, n.Bounds)
+			from, full = n2.Bounds, n2.Bounds
+			n, s = n2, s2
+			missing = false
+			same = time.Now()
+			swing.reset(n2.Bounds)
 			continue
 		}
 		if missing {

@@ -182,6 +182,46 @@ func TestTapAfterTheDisplayTurnsBackToPortrait(t *testing.T) {
 	}
 }
 
+func TestPercentTapWaitsForATurnThatStartsAfterTheLaunchedAppSettled(t *testing.T) {
+	a, turn := turningAgent(t)
+	d := newDriver(t, a)
+	opened := time.AfterFunc(280*time.Millisecond, func() { turn(2400, 1080) })
+	defer opened.Stop()
+	runSteps(t, d, "- launchApp\n- tapOn: {point: '85%,50%'}\n")
+	if tap := a.last("tap"); num(t, tap, "x") != 2040 || num(t, tap, "y") != 540 {
+		t.Errorf("tapped at %v, %v; want 2040, 540", tap["x"], tap["y"])
+	}
+}
+
+func TestAButtonThatIsShorterOnceTheDisplayTurnedIsNotCutOff(t *testing.T) {
+	a, turn := turningAgent(t)
+	d := newDriver(t, a)
+	reads := 0
+	button := func(w, h int, b []int) map[string]any {
+		return map[string]any{"seq": 0, "windows": []any{map[string]any{
+			"id": 7, "type": 1, "active": true, "focused": true, "pkg": "com.example.app", "b": []int{0, 0, w, h},
+			"nodes": []any{
+				map[string]any{"d": 0, "b": []int{0, 0, w, h}, "c": "android.widget.FrameLayout", "f": 4098},
+				map[string]any{"d": 1, "b": b, "c": "android.widget.Button", "t": "Play", "f": 4099},
+			}}}}
+	}
+	turn(2400, 1080)
+	a.on("tree", func(map[string]any) map[string]any {
+		if reads++; reads == 1 {
+			return button(1080, 2400, []int{341, 1837, 635, 2230})
+		}
+		return button(2400, 1080, []int{1850, 390, 2250, 690})
+	})
+	start := time.Now()
+	runSteps(t, d, "- tapOn: Play\n")
+	if tap := a.last("tap"); num(t, tap, "x") != 2050 || num(t, tap, "y") != 540 {
+		t.Errorf("tapped at %v, %v; want 2050, 540", tap["x"], tap["y"])
+	}
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Errorf("the tap took %s: it waited for a button that was already at rest", took)
+	}
+}
+
 func runSteps(t *testing.T, d *Driver, steps string) {
 	t.Helper()
 	fl, err := flow.ParseBytes(filepath.Join(t.TempDir(), "flow.yaml"), []byte("appId: com.example.app\n---\n"+steps))
