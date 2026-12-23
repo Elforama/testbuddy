@@ -1,0 +1,44 @@
+{
+  "branch": "main",
+  "commit": "86810102b31eee430a251547d4578a41e3007442",
+  "date": "2026-12-23T14:37:54Z",
+  "event": "push",
+  "flows": {
+    "bench/flows/device/ios/embedded-browser.yaml": {
+      "name": "Read content in the embedded system browser",
+      "passed": true,
+      "seconds": 30.25
+    },
+    "bench/flows/scenarios/a11y_good.yaml": {
+      "name": "Scenario good accessibility",
+      "passed": true,
+      "seconds": 60.49
+    },
+    "bench/flows/scenarios/controls.yaml": {
+      "name": "Scenario controls",
+      "passed": true,
+      "seconds": 96.5
+    },
+    "bench/flows/scenarios/lists.yaml": {
+      "name": "Scenario lists",
+      "passed": true,
+      "seconds": 68.61
+    },
+    "bench/flows/scenarios/onboarding.yaml": {
+      "name": "Scenario onboarding and login",
+      "passed": true,
+      "seconds": 57.39
+    },
+    "bench/flows/scenarios/slow.yaml": {
+      "name": "Scenario slow and janky",
+      "passed": true,
+      "seconds": 49.15
+    }
+  },
+  "platform": "ios",
+  "run_attempt": "1",
+  "run_id": "51354262136",
+  "runner": "Linux X64 ubuntu26 20261214.36.1",
+  "total_seconds": 362.39,
+  "url": "https://github.com/Elforama/testbuddy/actions/runs/51354262136"
+}
